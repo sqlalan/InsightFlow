@@ -112,7 +112,8 @@ sem token ou depois do logout retorna 401. Nível inválido retorna 400.
    Vue aprovou, em JSON. `UploadService` valida o lote de novo
    (`ClienteValidacaoService`) e o `PythonEtlService` faz `POST /etl` no FastAPI,
    que limpa, calcula e grava lote, clientes, contratos e o JSON do dashboard.
-9. `DashboardService` calcula indicadores do banco. `TelemetriaService` grava
+9. `DashboardService` lê o lote e o JSON que o Python gravou (`GET /api/dashboard`)
+   e também calcula os indicadores da carteira atual (`GET /api/indicadores`). `TelemetriaService` grava
    eventos em transação separada para manter os erros mesmo após rollback.
 10. No Vue, `api.js` envia o token e trata erros; `session.js` guarda a sessão;
     o router exige login antes de abrir as telas do painel.
@@ -127,17 +128,11 @@ Dentro de `backend-java`:
 
 Os testes cobrem validação de Excel, faixas de faturamento, login, revogação,
 proteção das rotas, CRUD, duplicidade, JSON inválido e CORS com PATCH.
-O teste com o Python real é opcional e precisa das dependências instaladas:
-
-```powershell
-$env:INSIGHTFLOW_PYTHON_TEST = (Resolve-Path '..\analytics-python\.venv\Scripts\python.exe').Path
-.\mvnw.cmd test
-```
-
-Esse teste importa a planilha modelo, consulta indicadores e reimporta para
-confirmar que não duplica clientes. O teste usa banco e pastas de teste.
-Também são verificados o encerramento de um processo lento e o isolamento das
-saídas de duas execuções Python.
+Os testes Java não precisam do Python: o `UploadValidadasTest` sobe um servidor
+HTTP falso no lugar do FastAPI e confere o que o Spring envia, e o
+`DashboardTest` grava um lote direto no banco H2 e lê pelas rotas do dashboard.
+O Python tem os próprios testes: `cd analytics-python` e
+`python -m unittest discover tests`.
 
 Dentro de `frontend-vue`, `npm.cmd run build` valida o build de produção.
 

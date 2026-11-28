@@ -68,7 +68,9 @@ perfil `local` (H2 em memória): o Python não enxerga esse banco.
 | `PUT` | `/api/clientes/{id}` | 200 — substitui os dados do cliente |
 | `PATCH` | `/api/clientes/{id}/nivel` | 200 — reclassifica A/B/C |
 | `DELETE` | `/api/clientes/{id}` | 204 |
-| `GET` | `/api/indicadores` | 200 — números e séries do dashboard |
+| `GET` | `/api/dashboard?loteId=` | 200 — `{ lote, geradoEm, estatisticas }`: o JSON que o Python gravou / 404 sem lote |
+| `GET` | `/api/dashboard/lotes` | 200 — os 20 últimos lotes enviados |
+| `GET` | `/api/indicadores` | 200 — números da carteira atual, calculados nas tabelas |
 | `GET` | `/api/insights` | 200 — insights com o texto de `gerarResumo()` |
 | `GET` | `/api/telemetria` | 200 — últimos 20 eventos de processamento |
 | `GET` | `/api/usuarios` | 200 — todas as contas, mais recentes primeiro (só `ADMIN`) |
