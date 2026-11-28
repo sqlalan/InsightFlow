@@ -1,13 +1,23 @@
 package br.senai.ctiinsights.service;
 
 import br.senai.ctiinsights.domain.Cliente;
+import br.senai.ctiinsights.domain.EstatisticaLote;
 import br.senai.ctiinsights.domain.FaixaFaturamento;
+import br.senai.ctiinsights.domain.UploadLote;
 import br.senai.ctiinsights.dto.ContagemResponse;
+import br.senai.ctiinsights.dto.DashboardResponse;
 import br.senai.ctiinsights.dto.IndicadoresResponse;
 import br.senai.ctiinsights.dto.InsightResponse;
+import br.senai.ctiinsights.dto.LoteResponse;
+import br.senai.ctiinsights.exception.RecursoNaoEncontradoException;
 import br.senai.ctiinsights.repository.ClienteRepository;
 import br.senai.ctiinsights.repository.ContratoRepository;
+import br.senai.ctiinsights.repository.EstatisticaLoteRepository;
 import br.senai.ctiinsights.repository.InsightRepository;
+import br.senai.ctiinsights.repository.UploadLoteRepository;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -25,11 +35,55 @@ public class DashboardService {
     private final ClienteRepository clientes;
     private final ContratoRepository contratos;
     private final InsightRepository insights;
+    private final UploadLoteRepository lotes;
+    private final EstatisticaLoteRepository estatisticas;
+    private final ObjectMapper json;
 
-    public DashboardService(ClienteRepository clientes, ContratoRepository contratos, InsightRepository insights) {
+    public DashboardService(ClienteRepository clientes, ContratoRepository contratos, InsightRepository insights,
+            UploadLoteRepository lotes, EstatisticaLoteRepository estatisticas, ObjectMapper json) {
         this.clientes = clientes;
         this.contratos = contratos;
         this.insights = insights;
+        this.lotes = lotes;
+        this.estatisticas = estatisticas;
+        this.json = json;
+    }
+
+    /**
+     * GET /api/dashboard: o lote e o JSON que o Python calculou para ele.
+     *
+     * Sem loteId, mostra o ultimo lote PROCESSADO; se nenhum deu certo ainda,
+     * o ultimo enviado (a tela mostra o motivo do ERRO). O Java so LE: quem
+     * grava upload_lote e estatistica_lote e o Python (banco.py).
+     */
+    @Transactional(readOnly = true)
+    public DashboardResponse obter(Long loteId) {
+        UploadLote lote = (loteId != null)
+                ? lotes.findById(loteId).orElseThrow(() -> new RecursoNaoEncontradoException("Lote", loteId))
+                : lotes.findTopByStatusOrderByIdDesc("PROCESSADO")
+                        .or(lotes::findTopByOrderByIdDesc)
+                        .orElseThrow(() -> new RecursoNaoEncontradoException(
+                                "Nenhuma planilha foi processada ainda. Envie uma planilha para ver os gráficos."));
+
+        // findById(lote.getId()): a chave de estatistica_lote e o proprio id do lote.
+        return estatisticas.findById(lote.getId())
+                .map(conta -> new DashboardResponse(LoteResponse.de(lote), conta.getGeradoEm(), lerJson(conta)))
+                .orElseGet(() -> new DashboardResponse(LoteResponse.de(lote), null, null));
+    }
+
+    /** GET /api/dashboard/lotes: os 20 ultimos envios, do mais novo para o mais antigo. */
+    @Transactional(readOnly = true)
+    public List<LoteResponse> listarLotes() {
+        return lotes.findTop20ByOrderByIdDesc().stream().map(LoteResponse::de).toList();
+    }
+
+    /** O banco guarda o JSON como texto; aqui ele vira JSON de verdade para o Vue. */
+    private JsonNode lerJson(EstatisticaLote conta) {
+        try {
+            return json.readTree(conta.getResultado());
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("O resultado gravado pelo Python não é um JSON válido.", e);
+        }
     }
 
     @Transactional(readOnly = true)

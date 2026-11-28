@@ -65,7 +65,7 @@ mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=local   # Windows (cmd/Power
 | ---- | ---- | --------- |
 | `/` | Home pública | Apresentação do InsightFlow CTI, funcionalidades (Upload, Dashboard, Relatórios) e botão que leva ao Login. Sem sidebar. |
 | `/login` | Login | E-mail, senha e botão "Entrar". Validação só no navegador; autenticação real fica para as próximas sprints. |
-| `/dashboard` | Dashboard | Cards de indicadores, 4 gráficos (segmento, nível, faixa de faturamento, evolução), tabela de clientes e insights. |
+| `/dashboard` | Dashboard | Gráficos da planilha escolhida (lido do JSON que o Python gravou): 5 cartões, 5 gráficos (segmento, nível, consultor, serviço, mês), maiores clientes, insights e a carteira editável. |
 | `/upload` | Upload | Seleção da planilha (.xlsx/.xls), nome do arquivo, status da leitura e prévia dos dados. |
 | `/relatorios` | Relatórios | Qualidade dos dados (registros, campos vazios, duplicidades), histórico de processamento, insights e exportação em CSV. |
 
@@ -157,32 +157,60 @@ InsightFlow/
 │   ├── src/test/java/   testes da validação da planilha e das faixas
 │   ├── Dockerfile
 │   └── pom.xml
-├── analytics-python/   [Python + Pandas + SciPy + Matplotlib]
-│   ├── limpeza.py  analise.py  insights.py  graficos.py
-│   ├── tests/          testes do tratamento (unittest)
+├── analytics-python/   [Python + FastAPI + Pandas + SciPy + SQLAlchemy]
+│   ├── api.py          rotas /saude, /etl, /testar e /lotes (FastAPI)
+│   ├── main.py         processar_lote: trata, calcula e grava
+│   ├── limpeza.py  analise.py  insights.py   (T do ETL)
+│   ├── banco.py  config.py  testar_conexao.py (L do ETL: PostgreSQL)
+│   ├── amostras/       clientes.json para testar o /testar
+│   ├── tests/          testes do tratamento e do ETL (unittest)
 │   ├── exemplos/       modelo da aula para testar o upload (dados fictícios)
-│   ├── requirements.txt
-│   └── output/         clientes.json, indicadores.json, insights.json, graficos/
+│   └── requirements.txt
 ├── database/           [PostgreSQL]
 │   └── schema.sql
 ├── evidencias/         prints da entrega da Sprint 2
 ├── docs/
 │   ├── diagrama/       diagrama-classes.png
 │   └── prototipos/     telas do sistema em .png
-└── render.yaml
+└── testes/            testar_tudo.py: confere Java, Python e banco publicados
 ```
 
 ---
 
 ## Como rodar
 
-### 1. Módulo de Ciência de Dados
+O caminho de uma planilha segue o roteiro das aulas 10 e 11:
+
+```
+Vue (valida) -> Spring POST /api/uploads/validadas (valida de novo)
+             -> PythonEtlService: POST /etl -> FastAPI (limpa, calcula e GRAVA no banco)
+```
+
+Por isso são três programas ligados ao mesmo PostgreSQL. O perfil `local` do
+Spring (H2 em memória) serve para testar login e CRUD, mas o upload precisa do
+PostgreSQL, porque é o Python que grava o lote.
+
+### 0. Banco local (uma vez)
+
+```bash
+docker run -d --name cti-postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=ctiinsights -p 5432:5432 postgres:17
+```
+
+Os valores padrão do Spring e do Python já apontam para esse banco
+(`localhost:5432/ctiinsights`, usuário e senha `postgres`).
+
+### 1. Serviço Python (FastAPI)
 
 ```bash
 cd analytics-python
+python -m venv .venv && .venv\Scripts\activate     # Mac/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-python analise.py --entrada exemplos/CTI_Insights_modelo_upload_aula.xlsx --saida output
+copy .env.example .env                               # Mac/Linux: cp
+uvicorn api:app --port 8000
 ```
+
+Confira `http://localhost:8000/saude` (`{"status":"ok"}`) e teste sem banco em
+`http://localhost:8000/docs` → `POST /testar` com `amostras/clientes.json`.
 
 ### 2. API
 
@@ -190,16 +218,16 @@ python analise.py --entrada exemplos/CTI_Insights_modelo_upload_aula.xlsx --said
 cd backend-java
 export AUTH_ADMIN_EMAIL="admin@exemplo.com"
 export AUTH_ADMIN_PASSWORD="<sua senha com pelo menos 8 caracteres>"
-./mvnw spring-boot:run -Dspring-boot.run.profiles=local   # H2 em memória, sem precisar do Azure
+./mvnw spring-boot:run          # PostgreSQL local; com -Dspring-boot.run.profiles=local usa H2 (sem upload)
 ```
 
 No Windows (PowerShell/cmd), use `mvnw.cmd` no lugar de `./mvnw`. Não é preciso
 instalar Maven: o wrapper baixa a versão certa na primeira execução — só o
 **JDK 21+** precisa estar instalado.
 
-A API descobre sozinha o interpretador Python, testando `python3`, `python` e
-`py` nessa ordem. Se o seu estiver em outro lugar, defina `PYTHON_BIN` com o
-caminho.
+A API chama o Python em `ETL_URL` (padrão `http://localhost:8000/etl`). Se o
+`ETL_API_KEY` do Python estiver preenchido, defina `ETL_KEY` com o mesmo valor.
+Sem o Python ligado, o envio responde "Não foi possível falar com o serviço Python".
 
 ### 3. Front-end
 
@@ -216,8 +244,8 @@ Telas: `/` landing · `/login` · `/upload` envio da planilha · `/dashboard` in
 ### 4. Testes
 
 ```bash
-cd analytics-python && python -m unittest discover tests   # tratamento da planilha
-cd backend-java && ./mvnw test                               # validação e faixas de faturamento
+cd analytics-python && python -m unittest discover tests   # tratamento e JSON do dashboard
+cd backend-java && ./mvnw test                               # validação, envio ao Python e faixas
 ```
 
 ### Modelo da planilha
@@ -225,9 +253,10 @@ cd backend-java && ./mvnw test                               # validação e fai
 O cabeçalho segue o modelo da aula: `codigo_cliente`, `nome_cliente`, `consultor`,
 `segmento`, `nivel_cliente`, `faturamento_anual`, `servicos_contratados`,
 `data_contratacao`, `cidade`, `uf`. Para testar, envie
-`analytics-python/exemplos/CTI_Insights_modelo_upload_aula.xlsx`. Os sinônimos aceitos ficam em dois lugares que
-precisam andar juntos: `EQUIVALENTES` em `PlanilhaService.java` e `equivalentes` em
-`limpeza.py`.
+`analytics-python/exemplos/CTI_Insights_modelo_upload_aula.xlsx`. Quem lê a planilha é o
+navegador: os sinônimos de cabeçalho aceitos ficam em `COLUNAS`, no `uploadStore.js`.
+O `limpeza.py` também os conhece (`equivalentes`) para o modo de estudo, que lê o
+`.xlsx` direto: `python analise.py --entrada exemplos/... --saida output`.
 
 ---
 
@@ -235,7 +264,7 @@ precisam andar juntos: `EQUIVALENTES` em `PlanilhaService.java` e `equivalentes`
 
 | Integrante | Responsabilidade | Evidência no repositório |
 | ---------- | ---------------- | ------------------------ |
-| **Alan Muterle da Silva** | Consolidação da entrega, repositório e cadastro na SAGA. Publicação nos serviços gratuitos | histórico do Git, `README.md`, `render.yaml`, `frontend-vue/vercel.json` |
+| **Alan Muterle da Silva** | Consolidação da entrega, repositório e cadastro na SAGA. Publicação nos serviços gratuitos | histórico do Git, `README.md`, `docs/DEPLOY.md`, `testes/testar_tudo.py`, `frontend-vue/vercel.json` |
 | **Raphael Reche** | Levantamento da problemática junto à CTI: uso atual da planilha, evidências de inconsistência e consequências. Confidencialidade dos dados e LGPD | seção [O problema](#o-problema), seção [Confidencialidade](#confidencialidade), `analytics-python/exemplos/CTI_Insights_modelo_upload_aula.xlsx` |
 | **Rogerio Bertolino** | Formulação e teste das hipóteses. Rotinas de tratamento e análise estatística dos dados | `analytics-python/limpeza.py`, `analytics-python/analise.py`, `analytics-python/insights.py`, `analytics-python/graficos.py`, `analytics-python/tests/test_limpeza.py` |
 | **Maycol Ticona** | Modelagem das classes do domínio e diagrama. Implementação da API e do banco | `docs/diagrama/diagrama-classes.png`, `backend-java/src/main/java/br/senai/ctiinsights/domain/`, `database/schema.sql`, `backend-java/src/test/java/` |
@@ -255,10 +284,10 @@ precisam andar juntos: `EQUIVALENTES` em `PlanilhaService.java` e `equivalentes`
 | UC | O que entrega | Onde está |
 | -- | ------------- | --------- |
 | **Frameworks Front-end** | telas de upload, dashboard e relatórios, 4 gráficos, Pinia, layout responsivo, consumo da API com tratamento de erro | `frontend-vue/` |
-| **Desenvolvimento Back-end** | modelo de classes, CRUD REST completo, 3 exceções customizadas, chamada do Python via `ProcessBuilder`, CORS | `backend-java/` |
+| **Desenvolvimento Back-end** | modelo de classes, CRUD REST completo, 3 exceções customizadas, chamada do Python por HTTP (`PythonEtlService` → FastAPI), CORS | `backend-java/` |
 | **Ciência de Dados** | padronização da planilha, estatística descritiva, testes de hipótese, correlação, 6 gráficos, lista de insights | `analytics-python/` |
 | **Automação Industrial** | integração entre sistemas, dashboards como painel de monitoramento, histórico de processamento | `backend-java/` (`TelemetriaService`), `frontend-vue/` (Relatórios) |
-| **Computação em Nuvem** | publicação em Vercel + Render + Azure Database for PostgreSQL, variáveis de ambiente, HTTPS, monitoramento | `render.yaml`, `frontend-vue/vercel.json`, `backend-java/Dockerfile` |
+| **Computação em Nuvem** | publicação em Vercel + Azure App Service (Java e Python) + Azure Database for PostgreSQL, GitHub Actions, variáveis de ambiente, HTTPS, health check | `docs/DEPLOY.md`, `testes/testar_tudo.py`, `frontend-vue/vercel.json`, `backend-java/Dockerfile` |
 | **Relações Humanas e Cidadania** | divisão de tarefas, confidencialidade dos dados da CTI, reflexão sobre LGPD | seção [Confidencialidade](#confidencialidade) |
 
 ---
@@ -292,13 +321,19 @@ precisam andar juntos: `EQUIVALENTES` em `PlanilhaService.java` e `equivalentes`
 
 | Camada | Serviço | Plano |
 | ------ | ------- | ----- |
-| Front-end | Vercel | gratuito |
-| API + Python | Render (Docker) | gratuito |
-| Banco | Azure Database for PostgreSQL (Flexible Server) | conta Azure for Students / gratuita |
+| Front-end | Vercel | Hobby (gratuito) |
+| API Java | Azure App Service (Java 21, Linux) | Gratuito F1 |
+| Python (FastAPI) | Azure App Service (Python 3.12, Linux) | Gratuito F1 |
+| Banco | Azure Database for PostgreSQL (Flexible Server) | conta Azure for Students |
 
-Java e Python ficam no **mesmo container** porque o `ProcessBuilder` só enxerga
-um processo local. Nenhuma credencial está no repositório: tudo vem de variável
-de ambiente (`render.yaml` e `.env.example`).
+Java e Python são dois Aplicativos Web separados, ligados por HTTP (`ETL_URL`).
+O GitHub Actions faz o build e publica cada um a cada push na `main`. Nenhuma
+credencial está no repositório: tudo vem de variável de ambiente cadastrada em
+cada serviço (os modelos estão nos `.env.example`).
+
+O passo a passo, adaptado às pastas deste repositório, está em
+[docs/DEPLOY.md](docs/DEPLOY.md). Depois de publicar, confira tudo com
+`python testes/testar_tudo.py --back <url-java> --python <url-python>`.
 
 ## Confidencialidade
 

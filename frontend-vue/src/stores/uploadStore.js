@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import * as XLSX from 'xlsx'
-import { enviarPlanilha, validarClientes } from '../services/api'
+import { enviarValidadas, validarClientes } from '../services/api'
 
 /**
  * Store da tela de upload.
@@ -8,8 +8,8 @@ import { enviarPlanilha, validarClientes } from '../services/api'
  * Fluxo: o navegador lê a planilha, padroniza e separa as linhas em válidas e
  * inválidas (com o motivo). No envio, só as válidas seguem: primeiro para
  * /api/clientes/validar, onde o Spring Boot valida de novo; depois, a lista
- * aprovada pelo Java vira uma planilha nova que vai para a análise em Python.
- * Assim, uma linha recusada na tela nunca aparece no dashboard.
+ * aprovada pelo Java vai em JSON para /api/uploads/validadas, e o Spring a
+ * repassa ao Python. Assim, uma linha recusada na tela nunca chega ao banco.
  */
 
 const EXTENSOES = ['.xlsx', '.xls', '.csv']
@@ -157,32 +157,6 @@ function paraDto(cliente) {
   }
 }
 
-/**
- * Monta um .xlsx com os clientes aprovados pelo Java, nas colunas do modelo da
- * aula. É este arquivo, e não o original, que vai para a análise em Python.
- */
-function montarPlanilha(clientes, nomeOriginal) {
-  const linhas = clientes.map((c) => ({
-    codigo_cliente: c.codigoCliente,
-    nome_cliente: c.nomeCliente,
-    consultor: c.consultor,
-    segmento: c.segmento,
-    nivel_cliente: c.nivelCliente,
-    faturamento_anual: c.faturamentoAnual,
-    servicos_contratados: c.servicosContratados,
-    data_contratacao: c.dataContratacao,
-    cidade: c.cidade,
-    uf: c.uf,
-  }))
-  const workbook = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(linhas), 'clientes')
-  const bytes = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' })
-  const nome = nomeOriginal.replace(/\.(xlsx|xls|csv)$/i, '') + '.xlsx'
-  return new File([bytes], nome, {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  })
-}
-
 export const useUploadStore = defineStore('upload', {
   state: () => ({
     arquivo: null,
@@ -196,7 +170,6 @@ export const useUploadStore = defineStore('upload', {
     carregando: false,
     enviando: false,
     validando: false,
-    progresso: 0,
     resultado: null,
     // Separado de `erros`: aquilo é a prévia no navegador; isto é a API recusando o envio.
     erroEnvio: null,
@@ -380,22 +353,24 @@ export const useUploadStore = defineStore('upload', {
     /**
      * Envia só as linhas válidas, em duas etapas:
      * 1. JSON para /api/clientes/validar: o Java valida de novo e padroniza;
-     * 2. a lista aprovada vira um .xlsx que vai para /api/planilhas (Python + banco).
+     * 2. a lista aprovada vai para /api/uploads/validadas: o Java chama o Python,
+     *    que limpa, calcula e grava o lote no banco.
      */
     async enviarParaBackend() {
       if (this.dadosValidos.length === 0 || this.enviando) return null
 
       this.enviando = true
       this.validando = true
-      this.progresso = 0
       this.erroEnvio = null
       try {
         const aprovados = await validarClientes(this.dadosValidos.map(paraDto))
         this.validando = false
 
-        const planilha = montarPlanilha(aprovados, this.arquivo.name)
-        this.resultado = await enviarPlanilha(planilha, (valor) => {
-          this.progresso = valor
+        this.resultado = await enviarValidadas({
+          arquivoNome: this.arquivo.name,
+          recebidas: this.dadosTratados.length,
+          invalidas: this.dadosInvalidos.length,
+          linhas: aprovados,
         })
         return this.resultado
       } catch (falha) {
@@ -418,7 +393,6 @@ export const useUploadStore = defineStore('upload', {
       this.dadosValidos = []
       this.dadosInvalidos = []
       this.erros = []
-      this.progresso = 0
       this.resultado = null
       this.erroEnvio = null
     },

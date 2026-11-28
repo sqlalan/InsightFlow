@@ -1,6 +1,6 @@
 package br.senai.ctiinsights.exception;
 
-/** Falha na execucao do modulo Python de tratamento e analise. */
+/** Falha ao entregar o lote ao servico Python (desligado, chave errada ou erro no ETL). */
 public class AnaliseException extends RuntimeException {
 
     public AnaliseException(String mensagem) {
