@@ -34,22 +34,22 @@ API só precisa das três variáveis acima; nada no código depende do provedor.
 - As tabelas são criadas pelo Hibernate na primeira execução
   (`ddl-auto=update`); `database/schema.sql` documenta o mesmo modelo.
 
-O `AnaliseService` procura o interpretador Python testando `python3`, `python` e
-`py` nessa ordem — não é preciso configurar nada no caso comum. Para apontar um
-interpretador específico (um virtualenv, por exemplo), use `PYTHON_BIN`.
+O upload depende do serviço Python (`analytics-python`, FastAPI) ligado em
+`ETL_URL`: o `PythonEtlService` faz `POST /etl` com as linhas validadas e o
+Python grava o lote no mesmo PostgreSQL. Por isso o upload não funciona no
+perfil `local` (H2 em memória): o Python não enxerga esse banco.
 
 ## Variáveis de ambiente
 
 | Variável | Padrão | Para que serve |
 | -------- | ------ | -------------- |
-| `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` | PostgreSQL local | conexão com o PostgreSQL no Azure |
+| `DB_URL` / `DB_USER` / `DB_PASSWORD` | PostgreSQL local | conexão com o PostgreSQL no Azure (`DB_USERNAME` também vale) |
 | `CORS_ORIGINS` | `http://localhost:5173,http://localhost:4173` | domínios liberados (Vercel em produção) |
-| `PYTHON_BIN` | detectado | forca um interpretador Python especifico |
-| `ANALYTICS_DIR` | `../analytics-python` | pasta do módulo de Ciência de Dados |
-| `UPLOAD_DIR` | `uploads` | onde as planilhas recebidas são gravadas |
-| `PORT` | `8080` | porta HTTP (o Render define automaticamente) |
-| `AUTH_ADMIN_EMAIL` | vazio | e-mail da conta administrativa, criada ao iniciar a API; vazio = ninguém aprova contas novas |
-| `AUTH_ADMIN_PASSWORD` | vazio | senha administrativa de pelo menos 8 caracteres |
+| `ETL_URL` | `http://localhost:8000/etl` | endereço do `POST /etl` do serviço Python |
+| `ETL_KEY` | vazio | chave enviada no cabeçalho `X-ETL-Key`; igual ao `ETL_API_KEY` do Python |
+| `PORT` | `8080` | porta HTTP |
+| `ADMIN_EMAIL` | vazio | e-mail da conta administrativa, criada ao iniciar a API; vazio = ninguém aprova contas novas (`AUTH_ADMIN_EMAIL` também vale) |
+| `ADMIN_PASSWORD` | vazio | senha administrativa de pelo menos 8 caracteres (`AUTH_ADMIN_PASSWORD` também vale) |
 
 ## Endpoints
 
@@ -60,14 +60,17 @@ interpretador específico (um virtualenv, por exemplo), use `PYTHON_BIN`.
 | `POST` | `/api/auth/login` | 200 — token, e-mail, nome, perfil e validade / 401 / 403 se pendente ou bloqueada |
 | `GET` | `/api/auth/me` | 200 — e-mail da sessão / 401 |
 | `POST` | `/api/auth/logout` | 204 — revoga o token / 401 |
-| `POST` | `/api/planilhas` | 200 — resumo do processamento e primeiros insights |
+| `POST` | `/api/clientes/validar` | 200 — lista padronizada / 400 com o campo e a linha (aula 10) |
+| `POST` | `/api/uploads/validadas` | 200 — lote gravado pelo Python / 400 / 503 se o Python falhar |
 | `GET` | `/api/clientes?segmento=` | 200 — lista da carteira |
 | `GET` | `/api/clientes/{id}` | 200 / 404 |
 | `POST` | `/api/clientes` | 201 + `Location` / 409 se código repetido |
 | `PUT` | `/api/clientes/{id}` | 200 — substitui os dados do cliente |
 | `PATCH` | `/api/clientes/{id}/nivel` | 200 — reclassifica A/B/C |
 | `DELETE` | `/api/clientes/{id}` | 204 |
-| `GET` | `/api/indicadores` | 200 — números e séries do dashboard |
+| `GET` | `/api/dashboard?loteId=` | 200 — `{ lote, geradoEm, estatisticas }`: o JSON que o Python gravou / 404 sem lote |
+| `GET` | `/api/dashboard/lotes` | 200 — os 20 últimos lotes enviados |
+| `GET` | `/api/indicadores` | 200 — números da carteira atual, calculados nas tabelas |
 | `GET` | `/api/insights` | 200 — insights com o texto de `gerarResumo()` |
 | `GET` | `/api/telemetria` | 200 — últimos 20 eventos de processamento |
 | `GET` | `/api/usuarios` | 200 — todas as contas, mais recentes primeiro (só `ADMIN`) |
@@ -105,13 +108,14 @@ legível, nunca como stack trace:
 
 ```
 src/main/java/br/senai/ctiinsights/
-├── config/       CorsConfig, AnalyticsProperties
+├── config/       CorsConfig, SecurityConfig
 ├── controller/   ClienteController, UploadController, DashboardController
-├── domain/       Cliente, Consultor, Servico, Contrato, Insight (+3 subtipos), Telemetria
+├── domain/       Cliente, Consultor, Servico, Contrato, Insight (+3 subtipos), Telemetria,
+│                 UploadLote, EstatisticaLote (gravados pelo Python)
 ├── dto/          contratos de entrada e saída da API
 ├── exception/    exceções próprias + @RestControllerAdvice
 ├── repository/   Spring Data JPA
-└── service/      ClienteService, PlanilhaService, AnaliseService, ImportacaoService,
+└── service/      ClienteService, ClienteValidacaoService, UploadService, PythonEtlService,
                   DashboardService, TelemetriaService
 ```
 

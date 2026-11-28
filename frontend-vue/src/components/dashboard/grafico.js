@@ -80,11 +80,3 @@ export function escalasPadrao({ rotacao = 0 } = {}) {
     },
   }
 }
-
-/** Converte a lista `{ rotulo, valor }` da API no formato que o Chart.js espera. */
-export function separar(contagens = []) {
-  return {
-    rotulos: contagens.map((item) => item.rotulo),
-    valores: contagens.map((item) => item.valor),
-  }
-}

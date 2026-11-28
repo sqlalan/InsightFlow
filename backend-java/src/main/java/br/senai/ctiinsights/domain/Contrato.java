@@ -10,10 +10,13 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 
-/** Contratacao de um servico por um cliente. N contratos -> 1 servico. */
+/** Contratacao de um servico por um cliente. N contratos -> 1 servico; 1 contrato -> N insights. */
 @Entity
 @Table(name = "contrato")
 public class Contrato {
@@ -36,6 +39,10 @@ public class Contrato {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "servico_id")
     private Servico servico;
+
+    /** mappedBy: a chave estrangeira (contrato_id) fica do lado do Insight. */
+    @OneToMany(mappedBy = "contrato")
+    private List<Insight> insights = new ArrayList<>();
 
     protected Contrato() {
         // exigido pelo JPA
@@ -85,5 +92,9 @@ public class Contrato {
 
     public void setServico(Servico servico) {
         this.servico = servico;
+    }
+
+    public List<Insight> getInsights() {
+        return insights;
     }
 }

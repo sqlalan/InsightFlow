@@ -5,13 +5,15 @@ import { getSession, saveSession, clearSession } from './session'
  * Cliente HTTP único do projeto.
  *
  * A URL da API vem de VITE_API_URL: em desenvolvimento aponta para o Spring Boot
- * local, em produção para o serviço publicado no Render. Nada de domínio fixo no
+ * local, em produção para o serviço publicado na Azure. Nada de domínio fixo no
  * código — é o mesmo motivo pelo qual o CORS do Back-end lê a origem de variável
  * de ambiente.
  */
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL ?? 'http://localhost:8080',
-  timeout: 180_000, // o tratamento em Python pode demorar em planilhas grandes
+  // O envio espera o Python tratar e gravar o lote. No plano grátis da Azure o
+  // servidor "dorme" e o primeiro pedido demora mais.
+  timeout: 300_000,
 })
 
 api.interceptors.request.use((config) => {
@@ -100,25 +102,27 @@ export function validarClientes(clientes) {
   return api.post('/api/clientes/validar', clientes).then((resposta) => resposta.data)
 }
 
-/** Envia a planilha Excel e devolve o resumo do processamento. */
-export function enviarPlanilha(arquivo, aoProgredir) {
-  const dados = new FormData()
-  dados.append('arquivo', arquivo)
-
-  return api
-    .post('/api/planilhas', dados, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-      onUploadProgress: (evento) => {
-        if (aoProgredir && evento.total) {
-          aoProgredir(Math.round((evento.loaded * 100) / evento.total))
-        }
-      },
-    })
-    .then((resposta) => resposta.data)
+/**
+ * Envia o lote: { arquivoNome, recebidas, invalidas, linhas }. O Spring valida de
+ * novo e repassa ao Python, que limpa, calcula e grava no banco. Devolve o
+ * resumo do que foi gravado (loteId, clientes, contratos...).
+ */
+export function enviarValidadas(lote) {
+  return api.post('/api/uploads/validadas', lote).then((resposta) => resposta.data)
 }
 
-export function buscarIndicadores() {
-  return api.get('/api/indicadores').then((resposta) => resposta.data)
+/**
+ * Gráficos de uma planilha: { lote, geradoEm, estatisticas }. "estatisticas" é o
+ * JSON que o Python gravou no banco. Sem loteId, o Spring devolve o último lote
+ * processado.
+ */
+export function buscarDashboard(loteId) {
+  return api.get('/api/dashboard', { params: { loteId } }).then((resposta) => resposta.data)
+}
+
+/** Últimos lotes enviados, para a caixa de escolha do dashboard. */
+export function listarLotes() {
+  return api.get('/api/dashboard/lotes').then((resposta) => resposta.data)
 }
 
 export function buscarInsights() {

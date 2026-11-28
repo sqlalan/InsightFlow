@@ -187,14 +187,44 @@ def separar_servicos(valor: object) -> list[str]:
     return list(dict.fromkeys(servicos))
 
 
-def carregar(caminho: str) -> pd.DataFrame:
-    """Le a planilha e renomeia o cabecalho para o padrao interno."""
-    bruto = pd.read_excel(caminho, dtype=object)
+def camel_para_snake(nome: str) -> str:
+    """'codigoCliente' (JSON do Spring) -> 'codigo_cliente' (cabecalho da planilha)."""
+    return re.sub(r"(?<!^)(?=[A-Z])", "_", str(nome)).lower()
+
+
+def _padronizar_colunas(bruto: pd.DataFrame) -> pd.DataFrame:
+    """Renomeia o cabecalho para o padrao interno e confere as colunas obrigatorias."""
     bruto.columns = [normalizar_cabecalho(coluna) for coluna in bruto.columns]
     faltantes = [c for c in COLUNAS_OBRIGATORIAS if c not in bruto.columns]
     if faltantes:
-        raise ValueError(f"Colunas obrigatorias ausentes na planilha: {', '.join(faltantes)}")
+        raise ValueError(f"Colunas obrigatorias ausentes: {', '.join(faltantes)}")
     return bruto
+
+
+def de_linhas(linhas: list[dict]) -> pd.DataFrame:
+    """
+    Caminho do projeto (POST /etl): as linhas chegam do Spring em JSON.
+
+    O ClienteDTO usa camelCase (codigoCliente, nivelCliente...). Convertendo
+    para snake_case, os nomes ficam iguais aos da planilha da aula e o resto do
+    tratamento e o mesmo para os dois caminhos.
+    """
+    bruto = pd.DataFrame(linhas, dtype=object)
+    bruto.columns = [camel_para_snake(coluna) for coluna in bruto.columns]
+    return _padronizar_colunas(bruto)
+
+
+def carregar(caminho: str) -> pd.DataFrame:
+    """Modo de estudo (linha de comando): le a planilha direto do disco."""
+    return _padronizar_colunas(pd.read_excel(caminho, dtype=object))
+
+
+def _texto_opcional(valor: object) -> str | None:
+    """Tira espacos sobrando; celula vazia vira None (vai como NULL para o banco)."""
+    if valor is None or (isinstance(valor, float) and pd.isna(valor)):
+        return None
+    texto = re.sub(r"\s+", " ", str(valor)).strip()
+    return texto or None
 
 
 def tratar(bruto: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
@@ -208,6 +238,13 @@ def tratar(bruto: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     df["nivel"] = df["nivel"].map(padronizar_nivel)
     df["faturamento_anual"] = df["faturamento_anual"].map(converter_faturamento)
     df["servicos_contratados"] = df["servicos_contratados"].map(separar_servicos)
+
+    # Opcionais: a planilha original da CTI nao tem estas colunas.
+    for coluna in ("nome_cliente", "cidade", "uf"):
+        if coluna not in df.columns:
+            df[coluna] = None
+        df[coluna] = df[coluna].map(_texto_opcional)
+    df["uf"] = df["uf"].map(lambda v: v.upper() if v and len(v) == 2 else None)
 
     if "data_inicio" in df.columns:
         df["data_inicio"] = pd.to_datetime(df["data_inicio"], errors="coerce", dayfirst=True)

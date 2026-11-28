@@ -179,6 +179,36 @@ def insight_qualidade(relatorio: dict) -> list[dict]:
     }]
 
 
+def _moeda(valor: float) -> str:
+    """1234567.8 -> 'R$ 1.234.567,80'."""
+    texto = f"{valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return f"R$ {texto}"
+
+
+def frases(lista: list[dict]) -> list[str]:
+    """
+    Texto pronto de cada insight, para o JSON do dashboard.
+
+    Segue o mesmo formato do gerarResumo() das classes Insight do Java, para a
+    frase ser igual na tela de Relatórios e na de gráficos.
+    """
+    saida = []
+    for item in lista:
+        tipo = item["tipo"]
+        if tipo == "SEGMENTO" and item.get("participacao_percentual") is not None:
+            saida.append(f"{item['segmento']} concentra {_decimal(item['participacao_percentual'])}% "
+                         f"da carteira. {item['descricao']}")
+        elif tipo == "FATURAMENTO" and item.get("faturamento_medio") is not None:
+            saida.append(f"Faturamento médio de {_moeda(item['faturamento_medio'])} e mediano de "
+                         f"{_moeda(item['faturamento_mediano'])}. {item['descricao']}")
+        elif tipo == "SERVICO" and item.get("total_contratos") is not None:
+            saida.append(f"{item['servico']} aparece em {item['total_contratos']} contratos. "
+                         f"{item['descricao']}")
+        else:
+            saida.append(item["descricao"])
+    return saida
+
+
 def gerar(df: pd.DataFrame, estatisticas: dict, relatorio: dict) -> list[dict]:
     """Lista final de insights, na ordem em que aparecem no dashboard."""
     return [

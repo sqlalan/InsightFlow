@@ -29,7 +29,6 @@ política de execução do PowerShell.
 Na raiz `InsightFlow`, execute:
 
 ```powershell
-$env:PYTHON_BIN = (Resolve-Path '.\analytics-python\.venv\Scripts\python.exe').Path
 $env:AUTH_ADMIN_EMAIL = 'admin@exemplo.com'
 $credencial = Get-Credential -UserName $env:AUTH_ADMIN_EMAIL -Message 'Defina a senha local (mínimo 8 caracteres)'
 $env:AUTH_ADMIN_PASSWORD = $credencial.GetNetworkCredential().Password
@@ -86,7 +85,7 @@ Invoke-RestMethod "$base/api/clientes/$($cliente.id)" -Method Delete -Headers $h
 Invoke-RestMethod "$base/api/auth/logout" -Method Post -Headers $headers
 ```
 
-Resultados esperados: saúde `UP`; login retorna token, e-mail e `expiresAt`;
+Resultados esperados: saúde `{"status":"ok"}`; login retorna token, e-mail e `expiresAt`;
 cadastro retorna um ID e código `CTI-001`; PATCH retorna nível `B`; DELETE e
 logout retornam 204 sem corpo. Repetir o cadastro retorna 409. Consultar a API
 sem token ou depois do logout retorna 401. Nível inválido retorna 400.
@@ -109,10 +108,12 @@ sem token ou depois do logout retorna 401. Nível inválido retorna 400.
    e detalhes que o Vue consegue apresentar.
 7. `AuthService` verifica a conta administrativa usando BCrypt e gera tokens
    aleatórios. `SecurityConfig` valida o Bearer em cada requisição.
-8. `UploadController` recebe multipart no campo `arquivo`. `PlanilhaService`
-   valida o Excel; `AnaliseService` executa Python com limite de tempo e pasta
-   exclusiva por execução; `ImportacaoService` persiste os resultados.
-9. `DashboardService` calcula indicadores do banco. `TelemetriaService` grava
+8. `UploadController` recebe em `POST /api/uploads/validadas` só as linhas que o
+   Vue aprovou, em JSON. `UploadService` valida o lote de novo
+   (`ClienteValidacaoService`) e o `PythonEtlService` faz `POST /etl` no FastAPI,
+   que limpa, calcula e grava lote, clientes, contratos e o JSON do dashboard.
+9. `DashboardService` lê o lote e o JSON que o Python gravou (`GET /api/dashboard`)
+   e também calcula os indicadores da carteira atual (`GET /api/indicadores`). `TelemetriaService` grava
    eventos em transação separada para manter os erros mesmo após rollback.
 10. No Vue, `api.js` envia o token e trata erros; `session.js` guarda a sessão;
     o router exige login antes de abrir as telas do painel.
@@ -127,17 +128,11 @@ Dentro de `backend-java`:
 
 Os testes cobrem validação de Excel, faixas de faturamento, login, revogação,
 proteção das rotas, CRUD, duplicidade, JSON inválido e CORS com PATCH.
-O teste com o Python real é opcional e precisa das dependências instaladas:
-
-```powershell
-$env:INSIGHTFLOW_PYTHON_TEST = (Resolve-Path '..\analytics-python\.venv\Scripts\python.exe').Path
-.\mvnw.cmd test
-```
-
-Esse teste importa a planilha modelo, consulta indicadores e reimporta para
-confirmar que não duplica clientes. O teste usa banco e pastas de teste.
-Também são verificados o encerramento de um processo lento e o isolamento das
-saídas de duas execuções Python.
+Os testes Java não precisam do Python: o `UploadValidadasTest` sobe um servidor
+HTTP falso no lugar do FastAPI e confere o que o Spring envia, e o
+`DashboardTest` grava um lote direto no banco H2 e lê pelas rotas do dashboard.
+O Python tem os próprios testes: `cd analytics-python` e
+`python -m unittest discover tests`.
 
 Dentro de `frontend-vue`, `npm.cmd run build` valida o build de produção.
 
@@ -148,11 +143,13 @@ Dentro de `frontend-vue`, `npm.cmd run build` valida o build de produção.
 | API não conecta ao PostgreSQL | Use o perfil `local` ou configure as três variáveis `DB_*`. |
 | Login retorna 401 | Configure `AUTH_ADMIN_EMAIL` e `AUTH_ADMIN_PASSWORD` antes de iniciar a API. |
 | Sessão deixou de funcionar | Entre novamente; reiniciar a API invalida os tokens. |
-| Python não encontra pandas | Instale requirements no virtualenv e configure `PYTHON_BIN` com seu executável. |
+| "Não foi possível falar com o serviço Python" | Ligue o FastAPI: `cd analytics-python` e `uvicorn api:app --port 8000`. |
+| Python respondeu 401 | `ETL_KEY` (Spring) diferente de `ETL_API_KEY` (Python). |
+| Upload falha no perfil `local` | O Python não enxerga o H2: rode com PostgreSQL (veja o README da raiz). |
 | PowerShell bloqueia npm.ps1 | Use `npm.cmd`. |
 | Frontend bloqueado por CORS | Configure `CORS_ORIGINS` com a origem completa do Vue. |
 | Código já cadastrado | Use outro código ou altere o existente via PUT. Espaços não evitam a duplicidade. |
-| Planilha incompleta | Use os cabeçalhos do modelo; a resposta 422 lista as colunas faltantes. |
+| Planilha incompleta | Use os cabeçalhos do modelo; a tela de upload mostra o que falta em cada linha. |
 | Upload excede o tempo | Verifique Python e volume de dados; a API interrompe a execução e retorna 503. |
 
 ## 9. Limites e publicação
@@ -161,11 +158,12 @@ A implementação oferece uma conta administrativa. Não inclui cadastro de
 usuários, SSO, recuperação de senha ou segundo fator. Os tokens ficam em memória:
 uma implantação com várias instâncias precisa de um armazenamento compartilhado.
 O navegador guarda o token em sessionStorage, ou localStorage com “manter conectado”.
-As pastas `uploads` e `output/execucao-*` preservam arquivos para diagnóstico;
-defina uma política de remoção conforme a necessidade da empresa.
+A planilha não é gravada no servidor: o navegador lê o arquivo e envia só as
+linhas válidas em JSON.
 
-O `render.yaml` usa `/api/health`, público e sem dados comerciais. Ele informa
-disponibilidade HTTP, sem testar o Python ou a conexão ao banco em cada chamada.
+O `/api/health` é público e sem dados comerciais. Ele informa disponibilidade
+HTTP, sem testar o Python ou a conexão ao banco em cada chamada; o
+`testes/testar_tudo.py` confere as três partes de uma vez.
 Configure credenciais, CORS, banco e HTTPS no ambiente de publicação.
 
 ## 10. Checklist de entrega
