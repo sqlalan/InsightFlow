@@ -10,16 +10,14 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.method.ParameterErrors;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
-import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
-import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 /**
  * Traduz as excecoes do dominio em respostas HTTP claras para o Front-end.
- * Sem isso, um erro de planilha chegaria na tela como 500 sem explicacao.
+ * Sem isso, um erro de validacao chegaria na tela como 500 sem explicacao.
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -45,29 +43,14 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class,
-            MethodArgumentTypeMismatchException.class, MissingServletRequestPartException.class})
+            MethodArgumentTypeMismatchException.class})
     public ResponseEntity<ApiError> requisicaoInvalida(Exception ex) {
         return ResponseEntity.badRequest().body(ApiError.of(
                 HttpStatus.BAD_REQUEST.value(), "DADOS_INVALIDOS",
                 "Revise o formato e os campos da requisição enviada."));
     }
 
-    @ExceptionHandler(ExcelInvalidoException.class)
-    public ResponseEntity<ApiError> excelInvalido(ExcelInvalidoException ex) {
-        return ResponseEntity.badRequest().body(ApiError.of(
-                HttpStatus.BAD_REQUEST.value(),
-                "PLANILHA_INVALIDA",
-                "Não foi possível ler a planilha enviada. " + ex.getMessage()));
-    }
 
-    @ExceptionHandler(ColunaObrigatoriaException.class)
-    public ResponseEntity<ApiError> colunaObrigatoria(ColunaObrigatoriaException ex) {
-        return ResponseEntity.unprocessableEntity().body(ApiError.of(
-                HttpStatus.UNPROCESSABLE_ENTITY.value(),
-                "COLUNA_OBRIGATORIA",
-                "A planilha está incompleta. Confira o modelo antes de enviar de novo.",
-                ex.getColunasFaltantes()));
-    }
 
     @ExceptionHandler(ClienteDuplicadoException.class)
     public ResponseEntity<ApiError> clienteDuplicado(ClienteDuplicadoException ex) {
@@ -87,12 +70,13 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AnaliseException.class)
     public ResponseEntity<ApiError> analise(AnaliseException ex) {
-        // A causa tecnica fica no log do servidor; o usuario recebe so o que pode fazer.
-        log.error("Falha na analise da planilha: {}", ex.getMessage(), ex);
+        // A mensagem diz o motivo (Python desligado, chave errada, erro no ETL):
+        // e o que a pessoa precisa para resolver. O detalhe tecnico fica no log.
+        log.error("Falha no ETL do Python: {}", ex.getMessage(), ex);
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(ApiError.of(
                 HttpStatus.SERVICE_UNAVAILABLE.value(),
                 "FALHA_NA_ANALISE",
-                "A planilha foi recebida, mas a análise dos dados não foi concluída. Tente novamente."));
+                ex.getMessage()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -134,11 +118,4 @@ public class GlobalExceptionHandler {
                 "erro", ex.getMessage()));
     }
 
-    @ExceptionHandler(MaxUploadSizeExceededException.class)
-    public ResponseEntity<ApiError> arquivoGrande(MaxUploadSizeExceededException ex) {
-        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(ApiError.of(
-                HttpStatus.PAYLOAD_TOO_LARGE.value(),
-                "ARQUIVO_MUITO_GRANDE",
-                "A planilha passou do limite de 10 MB."));
-    }
 }

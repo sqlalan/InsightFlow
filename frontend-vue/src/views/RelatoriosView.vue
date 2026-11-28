@@ -50,7 +50,7 @@ async function carregar() {
 onMounted(carregar)
 
 const ultimoProcessamento = computed(() => {
-  const analise = eventos.value.find((e) => e.evento === 'ANALISE_PYTHON' && e.status === 'OK')
+  const analise = eventos.value.find((e) => e.evento === 'ETL_PYTHON' && e.status === 'OK')
   return analise ? formatarData(analise.timestamp) : '—'
 })
 
@@ -58,8 +58,10 @@ const falhas = computed(() => eventos.value.filter((e) => e.status !== 'OK').len
 
 // A API grava o evento como código; a tabela mostra o nome para o usuário.
 const NOMES_EVENTO = {
+  // Eventos antigos (antes do FastAPI) continuam com nome legível no histórico.
   UPLOAD: 'Envio da planilha',
   ANALISE_PYTHON: 'Análise dos dados',
+  ETL_PYTHON: 'Análise no Python (ETL)',
 }
 
 function nomeDoEvento(codigo) {

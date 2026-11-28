@@ -28,7 +28,8 @@ watch(aberto, (valor) => {
   else dialogo.value?.close()
 })
 
-// Contador de segundos: o Python leva perto de um minuto e, sem ele, a tela
+// Contador de segundos: o Python pode levar perto de um minuto (mais ainda
+// quando o servidor gratuito da Azure está "acordando") e, sem ele, a tela
 // parada parece travada.
 const segundos = ref(0)
 let relogio = null
@@ -158,18 +159,15 @@ function formatarDuracao(ms) {
           aria-hidden="true"
         />
         <h2 id="titulo-envio" class="text-lg font-semibold text-white">
-          <template v-if="upload.validando">Validando os dados</template>
-          <template v-else>
-            {{ upload.progresso < 100 ? 'Enviando a planilha' : 'Analisando os dados' }}
-          </template>
+          {{ upload.validando ? 'Validando os dados' : 'Analisando os dados' }}
         </h2>
       </div>
 
+      <!-- Barra sem porcentagem: o servidor não avisa o progresso, só o fim. -->
       <div class="mt-5 h-1.5 overflow-hidden rounded-full bg-white/10">
         <div
           class="h-full rounded-full bg-flow-400 transition-all duration-300"
-          :class="{ 'animate-pulse': upload.progresso >= 100 }"
-          :style="{ width: `${upload.progresso}%` }"
+          :class="upload.validando ? 'w-1/3' : 'w-full animate-pulse'"
         />
       </div>
 
@@ -177,11 +175,9 @@ function formatarDuracao(ms) {
         <template v-if="upload.validando">
           O servidor está conferindo as linhas antes da análise.
         </template>
-        <template v-else-if="upload.progresso < 100">
-          Enviando o arquivo… {{ upload.progresso }}%
-        </template>
         <template v-else>
-          Padronizando os dados e calculando os indicadores. Pode levar até um minuto.
+          O Python está padronizando os dados, calculando os indicadores e gravando no banco.
+          Pode levar até um minuto.
         </template>
       </p>
       <p class="mt-2 text-xs tabular-nums text-mist-500">{{ segundos }} s decorridos</p>
@@ -201,49 +197,44 @@ function formatarDuracao(ms) {
         <div>
           <h2 id="titulo-envio" class="text-lg font-semibold text-white">Planilha processada</h2>
           <p class="text-xs text-mist-500">
+            Lote {{ upload.resultado.loteId }} ·
             em {{ formatarDuracao(upload.resultado.duracaoMs) }} ·
-            {{ upload.resultado.insights?.length ?? 0 }} insights gerados
+            {{ upload.resultado.insightsGerados }} insights gerados
           </p>
         </div>
       </div>
 
       <dl class="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div class="rounded-lg border border-white/10 bg-ink-950/60 p-3">
-          <dt class="text-xs text-mist-500">Linhas lidas</dt>
+          <dt class="text-xs text-mist-500">Linhas da planilha</dt>
           <dd class="mt-1 text-lg font-semibold tabular-nums text-white">
-            {{ upload.resultado.linhasLidas }}
+            {{ upload.resultado.linhasRecebidas }}
           </dd>
         </div>
         <div class="rounded-lg border border-white/10 bg-ink-950/60 p-3">
-          <dt class="text-xs text-mist-500">Clientes novos</dt>
+          <dt class="text-xs text-mist-500">Fora do envio</dt>
           <dd class="mt-1 text-lg font-semibold tabular-nums text-white">
-            {{ upload.resultado.clientesImportados }}
+            {{ upload.resultado.linhasRecebidas - upload.resultado.clientesGravados }}
           </dd>
         </div>
         <div class="rounded-lg border border-white/10 bg-ink-950/60 p-3">
-          <dt class="text-xs text-mist-500">Atualizados</dt>
+          <dt class="text-xs text-mist-500">Clientes gravados</dt>
           <dd class="mt-1 text-lg font-semibold tabular-nums text-white">
-            {{ upload.resultado.clientesAtualizados }}
+            {{ upload.resultado.clientesGravados }}
           </dd>
         </div>
         <div class="rounded-lg border border-white/10 bg-ink-950/60 p-3">
           <dt class="text-xs text-mist-500">Contratos</dt>
           <dd class="mt-1 text-lg font-semibold tabular-nums text-white">
-            {{ upload.resultado.contratosImportados }}
+            {{ upload.resultado.contratosGravados }}
           </dd>
         </div>
       </dl>
 
-      <div v-if="upload.resultado.avisos?.length" class="mt-4">
-        <h3 class="text-xs font-semibold uppercase tracking-wide text-mist-400">
-          Avisos
-        </h3>
-        <ul class="mt-2 list-disc space-y-1 pl-5 text-xs text-mist-300">
-          <li v-for="(aviso, indice) in upload.resultado.avisos.slice(0, 4)" :key="indice">
-            {{ aviso }}
-          </li>
-        </ul>
-      </div>
+      <p v-if="upload.resultado.linhasRecusadasNoPython" class="mt-4 text-xs text-amber-300">
+        {{ upload.resultado.linhasRecusadasNoPython }} linha(s) foram descartadas na limpeza do Python
+        (código repetido ou em branco).
+      </p>
 
       <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
         <button

@@ -16,6 +16,8 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
 
 /**
  * Cliente da carteira comercial da CTI.
@@ -37,6 +39,10 @@ public class Cliente {
     @Column(name = "codigo_cti", nullable = false, unique = true, length = 40)
     private String codigoCti;
 
+    /** Nome da empresa (coluna nome_cliente da planilha da aula). */
+    @Column(length = 150)
+    private String nome;
+
     @Column(nullable = false, length = 80)
     private String segmento;
 
@@ -47,9 +53,24 @@ public class Cliente {
     @Column(name = "faturamento_anual", precision = 15, scale = 2)
     private BigDecimal faturamentoAnual;
 
+    @Column(length = 100)
+    private String cidade;
+
+    @Column(length = 2)
+    private String uf;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "consultor_id")
     private Consultor consultor;
+
+    /**
+     * Lote (planilha) que gravou ou atualizou este cliente por ultimo. Cliente
+     * cadastrado a mao na tela fica sem lote. Apagar o lote nao apaga o cliente.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "lote_id")
+    @OnDelete(action = OnDeleteAction.SET_NULL)
+    private UploadLote lote;
 
     @OneToMany(mappedBy = "cliente", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Contrato> contratos = new ArrayList<>();
@@ -98,6 +119,34 @@ public class Cliente {
 
     public void setCodigoCti(String codigoCti) {
         this.codigoCti = codigoCti;
+    }
+
+    public String getNome() {
+        return nome;
+    }
+
+    public void setNome(String nome) {
+        this.nome = nome;
+    }
+
+    public String getCidade() {
+        return cidade;
+    }
+
+    public void setCidade(String cidade) {
+        this.cidade = cidade;
+    }
+
+    public String getUf() {
+        return uf;
+    }
+
+    public void setUf(String uf) {
+        this.uf = uf;
+    }
+
+    public UploadLote getLote() {
+        return lote;
     }
 
     public String getSegmento() {

@@ -1,27 +1,30 @@
 package br.senai.ctiinsights.controller;
 
+import br.senai.ctiinsights.dto.LoteRequest;
 import br.senai.ctiinsights.dto.UploadResponse;
-import br.senai.ctiinsights.service.ImportacaoService;
-import org.springframework.http.MediaType;
+import br.senai.ctiinsights.service.UploadService;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.multipart.MultipartFile;
 
-/** Recebe a planilha da CTI e devolve o resumo do processamento. */
+/**
+ * Recebe do Pinia so as linhas validas da planilha, em JSON.
+ * O arquivo .xlsx nunca chega ao servidor: quem le a planilha e o navegador.
+ */
 @RestController
-@RequestMapping("/api/planilhas")
+@RequestMapping("/api/uploads")
 public class UploadController {
 
-    private final ImportacaoService importacao;
+    private final UploadService uploads;
 
-    public UploadController(ImportacaoService importacao) {
-        this.importacao = importacao;
+    public UploadController(UploadService uploads) {
+        this.uploads = uploads;
     }
 
-    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public UploadResponse enviar(@RequestParam("arquivo") MultipartFile arquivo) {
-        return importacao.importar(arquivo);
+    @PostMapping("/validadas")   // POST /api/uploads/validadas
+    public UploadResponse enviarValidadas(@Valid @RequestBody LoteRequest pedido) {
+        return uploads.enviarValidadas(pedido);
     }
 }
