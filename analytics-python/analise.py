@@ -175,7 +175,80 @@ def evolucao_mensal(df: pd.DataFrame) -> dict:
 
 
 # ----------------------------------------------------------------------
-# Saida para o Back-end
+# JSON do dashboard (gravado em estatistica_lote.resultado pelo banco.py)
+# ----------------------------------------------------------------------
+def _agrupar(df: pd.DataFrame, coluna: str, nome: str) -> list[dict]:
+    """Uma linha por categoria (segmento, nivel ou consultor), da maior para a menor."""
+    saida = []
+    for chave, grupo in df.groupby(coluna):
+        faturamento = grupo["faturamento_anual"].dropna()
+        saida.append({
+            nome: str(chave),
+            "clientes": int(len(grupo)),
+            "faturamentoTotal": round(float(faturamento.sum()), 2),
+            "media": round(float(faturamento.mean()), 2) if not faturamento.empty else None,
+        })
+    return sorted(saida, key=lambda item: (-item["clientes"], item[nome]))
+
+
+def montar_dashboard(df: pd.DataFrame, estatisticas: dict, lista_insights: list[dict],
+                     linhas_recebidas: int) -> dict:
+    """
+    Junta tudo que a tela de graficos precisa em um JSON so.
+
+    Os nomes das chaves (resumo, porSegmento, porNivel...) sao os do roteiro da
+    aula: o Java so le esse texto do banco e repassa para o Vue, sem recalcular.
+    """
+    fat = estatisticas["faturamento"]
+    maiores = df.dropna(subset=["faturamento_anual"]).nlargest(5, "faturamento_anual")
+    relatorio = estatisticas.get("relatorio_tratamento", {})
+    return {
+        "resumo": {
+            "totalClientes": estatisticas["total_clientes"],
+            "totalContratos": estatisticas["total_contratos"],
+            "faturamentoTotal": round(float(df["faturamento_anual"].sum()), 2),
+            "media": fat.get("media"),
+            "mediana": fat.get("mediana"),
+            "desvioPadrao": fat.get("desvio_padrao"),
+            "minimo": fat.get("minimo"),
+            "maximo": fat.get("maximo"),
+            "q1": fat.get("q1"),
+            "q3": fat.get("q3"),
+        },
+        "porSegmento": _agrupar(df, "segmento", "segmento"),
+        "porNivel": sorted(_agrupar(df, "nivel", "nivel"), key=lambda item: item["nivel"]),
+        "porConsultor": _agrupar(df, "consultor", "consultor"),
+        "porServico": [{"servico": nome, "contratos": total}
+                       for nome, total in estatisticas["contratos_por_servico"].items()],
+        "porMes": [{"mes": mes, "clientes": total}
+                   for mes, total in estatisticas["evolucao_contratacoes"].items()],
+        "topClientes": [{
+            "codigo": linha["cliente_cti"],
+            "nome": linha["nome_cliente"],
+            "segmento": linha["segmento"],
+            "nivel": linha["nivel"],
+            "faturamento": round(float(linha["faturamento_anual"]), 2),
+        } for _, linha in maiores.iterrows()],
+        "qualidade": {
+            "linhasRecebidas": int(linhas_recebidas),
+            "linhasValidas": estatisticas["total_clientes"],
+            "linhasInvalidas": int(linhas_recebidas) - estatisticas["total_clientes"],
+            "duplicadosRemovidos": relatorio.get("codigos_duplicados_removidos", 0),
+            "faturamentoAusente": relatorio.get("faturamento_ausente", 0),
+        },
+        # Os testes de hipotese continuam no JSON: e a parte de Ciencia de Dados
+        # que a banca pode pedir para ver (p-valor, correlacao).
+        "testes": {
+            "normalidade": estatisticas["teste_normalidade"],
+            "associacao": estatisticas["teste_associacao"],
+            "correlacao": estatisticas["correlacao_faturamento_servicos"],
+        },
+        "insights": modulo_insights.frases(lista_insights),
+    }
+
+
+# ----------------------------------------------------------------------
+# Saida para o Back-end (modo de estudo: linha de comando)
 # ----------------------------------------------------------------------
 def montar_clientes(df: pd.DataFrame) -> list[dict]:
     """Formato consumido pelo ImportacaoService do Spring Boot."""

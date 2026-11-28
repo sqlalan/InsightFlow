@@ -1,37 +1,75 @@
-# analytics-python — Ciencia de Dados
+# analytics-python — Ciencia de Dados (FastAPI)
 
-Modulo de tratamento e analise da planilha comercial da CTI. E chamado pelo
-Back-end Java (`ProcessBuilder`) a cada upload, mas roda sozinho na linha de
-comando durante o desenvolvimento.
+Servico Python do InsightFlow CTI. O Spring envia as linhas validas da planilha
+para `POST /etl`; o Python limpa, calcula as estatisticas, escreve os insights e
+GRAVA tudo no PostgreSQL (Azure em producao, local no desenvolvimento).
 
 ## Instalacao
 
 ```bash
+python -m venv .venv
+.venv\Scripts\activate           # Mac/Linux: source .venv/bin/activate
 pip install -r requirements.txt
+copy .env.example .env           # Mac/Linux: cp .env.example .env  (depois preencha)
+python testar_conexao.py         # deve mostrar "Conectou!"
 ```
 
 ## Execucao
 
 ```bash
-python analise.py --entrada exemplos/CTI_Insights_modelo_upload_aula.xlsx --saida output
-python -m unittest discover tests           # testes do tratamento
+uvicorn api:app --port 8000                  # servidor: fica esperando o Spring
+python -m unittest discover tests            # testes (nao precisam de banco)
 ```
+
+`http://localhost:8000/docs` abre a tela de testes do FastAPI.
+
+## Rotas
+
+| Metodo | Rota      | Quem chama                  | O que faz                                     | Grava? |
+| ------ | --------- | --------------------------- | --------------------------------------------- | ------ |
+| GET    | `/saude`  | voce ou o Spring            | confere se o servico esta ligado              | nao    |
+| POST   | `/etl`    | Spring (`PythonEtlService`) | cria o lote, limpa, calcula e grava           | sim    |
+| POST   | `/testar` | voce, pelo `/docs`          | so limpa e calcula (`amostras/clientes.json`) | nao    |
+| GET    | `/lotes`  | voce, pelo `/docs`          | lista os lotes gravados                       | nao    |
+
+Com `ETL_API_KEY` preenchida, o `/etl` exige o cabecalho `X-ETL-Key` com o mesmo
+valor (no Spring: `ETL_KEY`). Chave errada = 401.
 
 ## Arquivos
 
-| Arquivo      | Papel |
-| ------------ | ----- |
-| `limpeza.py` | padroniza segmento/nivel/faturamento/servicos e remove duplicados |
-| `analise.py` | ponto de entrada: estatistica descritiva, testes de hipotese e correlacao |
-| `insights.py`| traduz numero em frase de negocio para o dashboard |
-| `graficos.py`| linha, dispersao, histograma, boxplot, barras e pizza em PNG |
+| Arquivo             | Papel |
+| ------------------- | ----- |
+| `api.py`            | E (entrada): as rotas do FastAPI |
+| `main.py`           | `processar_lote`: cria o lote, chama a limpeza, a analise e o banco |
+| `limpeza.py`        | T: converte o JSON do Spring, padroniza segmento/nivel/faturamento/servicos |
+| `analise.py`        | T: estatistica descritiva, testes de hipotese, correlacao e o JSON do dashboard |
+| `insights.py`       | T: traduz numero em frase de negocio |
+| `banco.py`          | L: unico arquivo que fala com o banco |
+| `config.py`         | monta o endereco do banco lendo o `.env` |
+| `testar_conexao.py` | confere a conexao com o banco |
+| `graficos.py`       | graficos PNG, usados so no modo de estudo |
 
-## Saida (`output/`)
+## O que vai para o banco
 
-| Arquivo             | Consumidor |
-| ------------------- | ---------- |
-| `clientes.json`     | Back-end Java grava no PostgreSQL |
-| `indicadores.json`  | estatisticas completas, usadas no relatorio |
-| `insights.json`     | Back-end Java transforma em entidades `Insight` |
-| `base_tratada.csv`  | conferencia manual do tratamento |
-| `graficos/*.png`    | relatorio da UC de Ciencia de Dados |
+| Tabela                 | O que guarda |
+| ---------------------- | ------------ |
+| `upload_lote`          | cada planilha enviada: status PROCESSANDO, PROCESSADO ou ERRO e a mensagem |
+| `cliente`              | os clientes limpos (reenviar o mesmo codigo atualiza, nao duplica) |
+| `consultor`, `servico` | nomes, sem repetir |
+| `contrato`             | um por servico contratado |
+| `insight`              | as frases da carteira atual (tela de Relatorios) |
+| `estatistica_lote`     | o JSON do dashboard: resumo, porSegmento, porNivel, porConsultor, porServico, porMes, topClientes, testes e insights |
+
+As tabelas sao criadas pelo Spring (Hibernate) na primeira vez que ele liga.
+
+Com a planilha modelo da aula: 32 clientes, 4 consultores, 6 servicos e 61
+contratos; media R$ 2.261.250,00 e mediana R$ 1.470.000,00.
+
+## Modo de estudo (sem Spring e sem banco)
+
+```bash
+python analise.py --entrada exemplos/CTI_Insights_modelo_upload_aula.xlsx --saida output
+```
+
+Le a planilha direto do disco e grava `clientes.json`, `indicadores.json`,
+`insights.json`, `base_tratada.csv` e os graficos em `output/`.
