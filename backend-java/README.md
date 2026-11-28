@@ -1,7 +1,7 @@
 # backend-java — API Spring Boot
 
-API REST do InsightFlow CTI: recebe a planilha, valida, aciona o módulo
-Python de tratamento, grava no PostgreSQL e serve os dados do dashboard.
+API REST do InsightFlow CTI: recebe a planilha, valida, aciona o
+FastAPI de tratamento, grava no PostgreSQL e serve os dados do dashboard.
 
 ## Rodando local
 
@@ -17,6 +17,16 @@ export AUTH_ADMIN_PASSWORD="<sua senha com pelo menos 8 caracteres>"
 ```
 
 No Windows (PowerShell/cmd), troque `./mvnw` por `mvnw.cmd`.
+
+Para testar a integração HTTP, suba o [FastAPI local](../analytics-python/README.md#api-fastapi)
+e defina `ETL_BASE_URL=http://127.0.0.1:8000` e a mesma `ETL_API_KEY` no terminal do Java.
+A imagem Docker exige essas variáveis. Execute o build a partir da raiz do repositório
+com `docker build -t cti-insights-api ./backend-java`.
+
+Para executar o teste de upload pelo FastAPI, defina `INSIGHTFLOW_ETL_TEST_URL`
+e `INSIGHTFLOW_ETL_TEST_KEY` com a URL e a chave da API local. Mantenha
+`INSIGHTFLOW_PYTHON_TEST` apontando para o executável do ambiente virtual e
+execute `mvn test`.
 
 ### Banco PostgreSQL no Neon
 
@@ -36,9 +46,9 @@ O Flyway aplica as [migrações versionadas](src/main/resources/db/migration/)
 pelo endpoint direto ao iniciar a API. O Hibernate valida as tabelas e a API usa
 o pooler nas consultas. Mantenha as credenciais nas variáveis privadas do ambiente.
 
-O `AnaliseService` procura o interpretador Python testando `python3`, `python` e
-`py` nessa ordem — não é preciso configurar nada no caso comum. Para apontar um
-interpretador específico (um virtualenv, por exemplo), use `PYTHON_BIN`.
+Quando `ETL_BASE_URL` estiver vazia e a API rodar fora da imagem Docker, o
+`AnaliseService` executa o script local. Use `PYTHON_BIN` para apontar para uma
+instalação do Python ou um ambiente virtual específico.
 
 ## Variáveis de ambiente
 
@@ -48,6 +58,9 @@ interpretador específico (um virtualenv, por exemplo), use `PYTHON_BIN`.
 | `DB_MIGRATION_URL` | `DB_URL` | conexão direta para as migrações Flyway |
 | `DB_MIGRATION_USERNAME` / `DB_MIGRATION_PASSWORD` | mesmas da API | credenciais do Flyway, quando forem diferentes |
 | `CORS_ORIGINS` | `http://localhost:5173,http://localhost:4173` | domínios liberados (Vercel em produção) |
+| `ETL_BASE_URL` | vazio | URL HTTP ou HTTPS do serviço FastAPI |
+| `ETL_API_KEY` | vazio | chave privada compartilhada com o FastAPI |
+| `ANALYTICS_TIMEOUT_SECONDS` | `120` | tempo de espera da análise, em segundos |
 | `PYTHON_BIN` | detectado | forca um interpretador Python especifico |
 | `ANALYTICS_DIR` | `../analytics-python` | pasta do módulo de Ciência de Dados |
 | `UPLOAD_DIR` | `uploads` | onde as planilhas recebidas são gravadas |

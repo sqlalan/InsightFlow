@@ -116,9 +116,8 @@ em Python, guarda tudo em banco na nuvem, calcula estatísticas e apresenta os
 insights em um dashboard.
 
 ```
-Planilha  →  Vue 3       →  Spring Boot  →  Python        →  Neon        →  Dashboards
-Excel        (Front-end)    (API Java)      (Ciência de      Database for   (Chart.js)
-                                             Dados)          PostgreSQL
+Planilha → Vue 3 → Spring Boot ⇄ FastAPI (tratamento e análise)
+                      └───────→ Neon (carteira e histórico por lote)
 ```
 
 ## Hipóteses do projeto
@@ -255,7 +254,7 @@ precisam andar juntos: `EQUIVALENTES` em `PlanilhaService.java` e `equivalentes`
 | UC | O que entrega | Onde está |
 | -- | ------------- | --------- |
 | **Frameworks Front-end** | telas de upload, dashboard e relatórios, 4 gráficos, Pinia, layout responsivo, consumo da API com tratamento de erro | `frontend-vue/` |
-| **Desenvolvimento Back-end** | modelo de classes, CRUD REST completo, 3 exceções customizadas, chamada do Python via `ProcessBuilder`, CORS | `backend-java/` |
+| **Desenvolvimento Back-end** | modelo de classes, CRUD REST, exceções customizadas, integração HTTP com o FastAPI, CORS | `backend-java/` |
 | **Ciência de Dados** | padronização da planilha, estatística descritiva, testes de hipótese, correlação, 6 gráficos, lista de insights | `analytics-python/` |
 | **Automação Industrial** | integração entre sistemas, dashboards como painel de monitoramento, histórico de processamento | `backend-java/` (`TelemetriaService`), `frontend-vue/` (Relatórios) |
 | **Computação em Nuvem** | publicação em Vercel + Render + PostgreSQL no Neon, variáveis de ambiente, HTTPS, monitoramento | `render.yaml`, `frontend-vue/vercel.json`, `backend-java/Dockerfile` |
@@ -290,15 +289,30 @@ precisam andar juntos: `EQUIVALENTES` em `PlanilhaService.java` e `equivalentes`
 
 ## Publicação
 
-| Camada | Serviço | Plano |
-| ------ | ------- | ----- |
-| Front-end | Vercel | gratuito |
-| API + Python | Render (Docker) | gratuito |
-| Banco | PostgreSQL no Neon (`bancoInsigth`) | configuração em [backend-java](backend-java/README.md#banco-postgresql-no-neon) |
+| Camada | Plataforma | Root Directory | Verificação |
+| ------ | ---------- | -------------- | ----------- |
+| Frontend Vue | Vercel | `frontend-vue` | `/login` |
+| Spring Boot | Render (Docker) | `backend-java` | `/api/health` |
+| FastAPI | Render (Python) | `analytics-python` | `/saude` |
+| PostgreSQL | Neon (`bancoInsigth`) | — | configuração em [backend-java](backend-java/README.md#banco-postgresql-no-neon) |
 
-Java e Python ficam no **mesmo container** porque o `ProcessBuilder` só enxerga
-um processo local. Nenhuma credencial está no repositório: tudo vem de variável
-de ambiente (`render.yaml` e `.env.example`).
+1. No Render, aponte o [Blueprint](render.yaml) para a branch que contém os dois serviços.
+   Informe as credenciais do Neon, as da conta administrativa e o domínio da Vercel
+   quando solicitado. O Blueprint gera a chave do FastAPI e a disponibiliza também ao Spring.
+2. Se estiver configurando os serviços diretamente no painel Render, use a mesma branch
+   nos dois. No serviço Java, defina **Dockerfile Path** como `./Dockerfile` e
+   **Docker Build Context** como `.`, relativos a `backend-java`. No FastAPI, use
+   `pip install -r requirements.txt` no build e
+   `uvicorn api:app --host 0.0.0.0 --port $PORT` no start. Informe `ETL_BASE_URL`
+   com a URL HTTPS do FastAPI no Spring e configure a mesma `ETL_API_KEY` nos dois serviços.
+3. Na Vercel, configure `VITE_API_URL` com a URL HTTPS do **Spring Boot**, sem
+   `/api` no final. No Spring, informe a origem HTTPS da Vercel em `CORS_ORIGINS`,
+   sem barra final. A configuração do Vite está em [vercel.json](frontend-vue/vercel.json).
+4. Abra as rotas de saúde da tabela. Em seguida, entre pelo frontend, envie a planilha
+   fictícia em `analytics-python/exemplos/` e confira o novo lote no dashboard.
+
+Se o log do Render mostrar `open Dockerfile: no such file or directory`, confira
+a branch que foi compilada e o par **Root Directory / Dockerfile Path** do serviço Java.
 
 ## Confidencialidade
 

@@ -19,6 +19,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest(properties = {"auth.admin-email=admin@example.com", "auth.admin-password=SenhaTeste123!",
         "analytics.python.executable=${INSIGHTFLOW_PYTHON_TEST:python}",
+        "analytics.etl-base-url=${INSIGHTFLOW_ETL_TEST_URL:}", "analytics.etl-api-key=${INSIGHTFLOW_ETL_TEST_KEY:}",
         "analytics.upload-dir=target/test-uploads", "analytics.python.output=target/test-analytics"})
 @ActiveProfiles("local")
 @AutoConfigureMockMvc

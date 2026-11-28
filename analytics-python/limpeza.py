@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from pathlib import Path
+from typing import BinaryIO
 
 import pandas as pd
 
@@ -187,9 +189,9 @@ def separar_servicos(valor: object) -> list[str]:
     return list(dict.fromkeys(servicos))
 
 
-def carregar(caminho: str) -> pd.DataFrame:
+def carregar(caminho: str | Path | BinaryIO, *, engine: str | None = None) -> pd.DataFrame:
     """Le a planilha e renomeia o cabecalho para o padrao interno."""
-    bruto = pd.read_excel(caminho, dtype=object)
+    bruto = pd.read_excel(caminho, dtype=object, engine=engine)
     bruto.columns = [normalizar_cabecalho(coluna) for coluna in bruto.columns]
     faltantes = [c for c in COLUNAS_OBRIGATORIAS if c not in bruto.columns]
     if faltantes:

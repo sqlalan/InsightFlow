@@ -5,21 +5,29 @@ import br.senai.ctiinsights.exception.AnaliseException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
+import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 /**
  * Ponte entre o Back-end Java e o modulo de Ciencia de Dados em Python.
  *
- * O Java nao reimplementa o tratamento: ele dispara o script com ProcessBuilder,
- * espera o processo terminar e le os arquivos JSON gerados em analytics-python/output.
+ * No deploy, envia a planilha ao FastAPI. Quando a URL do ETL não está
+ * configurada no desenvolvimento local, usa o script Python.
  */
 @Service
 public class AnaliseService {
@@ -28,6 +36,7 @@ public class AnaliseService {
 
     private final AnalyticsProperties propriedades;
     private final ObjectMapper mapper;
+    private final RestClient etl;
 
     /** Interpretador ja validado; evita repetir a sondagem a cada upload. */
     private volatile String interpretadorResolvido;
@@ -35,10 +44,34 @@ public class AnaliseService {
     public AnaliseService(AnalyticsProperties propriedades, ObjectMapper mapper) {
         this.propriedades = propriedades;
         this.mapper = mapper;
+        this.etl = criarClienteEtl(propriedades);
+    }
+
+    private static RestClient criarClienteEtl(AnalyticsProperties propriedades) {
+        if (propriedades.getEtlBaseUrl().isBlank()) {
+            if (propriedades.isRequireEtl()) {
+                throw new IllegalArgumentException("Configure ETL_BASE_URL com a URL do serviço FastAPI.");
+            }
+            return null;
+        }
+        if (propriedades.getEtlApiKey().isBlank()) {
+            throw new IllegalArgumentException("Configure ETL_API_KEY para conectar ao serviço FastAPI.");
+        }
+        var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
+        var requisicoes = new JdkClientHttpRequestFactory(http);
+        requisicoes.setReadTimeout(Duration.ofSeconds(propriedades.getTimeoutSeconds()));
+        return RestClient.builder()
+                .baseUrl(propriedades.getEtlBaseUrl())
+                .defaultHeader("X-ETL-Key", propriedades.getEtlApiKey())
+                .requestFactory(requisicoes)
+                .build();
     }
 
     /** Roda o pipeline Python sobre a planilha e devolve o JSON de clientes tratados. */
     public ResultadoAnalise executar(Path planilha) {
+        if (etl != null) {
+            return executarViaFastApi(planilha);
+        }
         Path script = Path.of(propriedades.getPython().getScript()).toAbsolutePath().normalize();
         Path raizSaida = Path.of(propriedades.getPython().getOutput()).toAbsolutePath().normalize();
 
@@ -83,10 +116,31 @@ public class AnaliseService {
         }
     }
 
+    private ResultadoAnalise executarViaFastApi(Path planilha) {
+        String nome = planilha.getFileName().toString();
+        String formato = nome.substring(nome.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+        try {
+            ResultadoAnalise resultado = etl.post()
+                    .uri("/etl/{formato}", formato)
+                    .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                    .body(new FileSystemResource(planilha))
+                    .retrieve()
+                    .body(ResultadoAnalise.class);
+            if (resultado == null || resultado.clientes() == null || !resultado.clientes().isArray()
+                    || resultado.insights() == null || !resultado.insights().isArray()
+                    || resultado.indicadores() == null || !resultado.indicadores().isObject()) {
+                throw new AnaliseException("O FastAPI retornou um resultado de análise inválido.");
+            }
+            return resultado;
+        } catch (RestClientException e) {
+            throw new AnaliseException("O FastAPI não conseguiu processar a planilha.", e);
+        }
+    }
+
     /**
      * Interpretadores tentados, em ordem: primeiro o configurado, depois os
      * nomes usuais de cada sistema. No Windows o lancador costuma ser "py" e
-     * "python" nem existe no PATH; no Linux do Render e "python3". Sem essa
+     * "python" nem existe no PATH; no Linux costuma ser "python3". Sem essa
      * lista, cada integrante do grupo precisaria descobrir e configurar o nome
      * certo antes de o upload funcionar na sua maquina.
      */

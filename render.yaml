@@ -1,19 +1,30 @@
 # ---------------------------------------------------------------------------
-# Blueprint do Render - Back-end do InsightFlow CTI.
-#
-# A imagem e construida pelo backend-java/Dockerfile, que instala JRE e Python
-# no mesmo container (o AnaliseService chama o script Python por ProcessBuilder).
+# Blueprint do Render - Spring Boot e FastAPI do InsightFlow CTI.
 #
 # As variaveis marcadas com sync:false sao preenchidas no painel do Render:
 # nao existe credencial neste arquivo.
 # ---------------------------------------------------------------------------
 services:
   - type: web
+    name: insightflow-analytics
+    runtime: python
+    plan: free
+    region: oregon
+    rootDir: analytics-python
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn api:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /saude
+    envVars:
+      - key: ETL_API_KEY
+        generateValue: true
+
+  - type: web
     name: cti-insights-api
     runtime: docker
     plan: free
     region: oregon
-    dockerfilePath: ./backend-java/Dockerfile
+    rootDir: backend-java
+    dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /api/health
     envVars:
@@ -31,9 +42,13 @@ services:
         sync: false
       - key: CORS_ORIGINS
         sync: false        # https://<projeto>.vercel.app
-      - key: PYTHON_BIN
-        value: python3
-      - key: ANALYTICS_DIR
-        value: /app/analytics-python
-      - key: UPLOAD_DIR
-        value: /app/uploads
+      - key: ETL_BASE_URL
+        fromService:
+          type: web
+          name: insightflow-analytics
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: ETL_API_KEY
+        fromService:
+          type: web
+          name: insightflow-analytics
+          envVarKey: ETL_API_KEY

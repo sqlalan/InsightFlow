@@ -1,9 +1,9 @@
 """
 Ponto de entrada do modulo de Ciencia de Dados do InsightFlow CTI.
 
-Fluxo: le a planilha -> trata (limpeza.py) -> calcula estatisticas -> gera
-graficos (graficos.py) -> escreve insights (insights.py) -> grava os JSON que o
-Back-end Java le depois de chamar este script via ProcessBuilder.
+Fluxo: lê a planilha, trata os dados, calcula estatísticas e gera insights.
+O FastAPI usa esse resultado diretamente. A linha de comando também grava
+os arquivos JSON, os gráficos e a base tratada.
 
 Uso:
     python analise.py --entrada planilha.xlsx --saida output
@@ -17,11 +17,11 @@ import math
 import sys
 from collections import Counter
 from pathlib import Path
+from typing import BinaryIO
 
 import pandas as pd
 from scipy import stats
 
-import graficos
 import insights as modulo_insights
 import limpeza
 
@@ -218,28 +218,37 @@ def gravar_json(dados, caminho: Path) -> None:
     )
 
 
-def executar(entrada: Path, saida: Path) -> dict:
-    bruto = limpeza.carregar(str(entrada))
+def analisar_planilha(entrada: Path | BinaryIO, *, engine: str | None = None) -> tuple[pd.DataFrame, dict]:
+    bruto = limpeza.carregar(entrada, engine=engine)
     df, relatorio = limpeza.tratar(bruto)
     if df.empty:
         raise ValueError("Depois do tratamento nao sobrou nenhuma linha valida na planilha.")
 
     estatisticas = calcular_estatisticas(df)
     estatisticas["relatorio_tratamento"] = relatorio
-    lista_insights = modulo_insights.gerar(df, estatisticas, relatorio)
-    arquivos = graficos.gerar_todos(df, saida / "graficos")
-    estatisticas["graficos"] = arquivos
+    return df, {
+        "clientes": montar_clientes(df),
+        "indicadores": estatisticas,
+        "insights": modulo_insights.gerar(df, estatisticas, relatorio),
+    }
 
-    gravar_json(montar_clientes(df), saida / "clientes.json")
-    gravar_json(estatisticas, saida / "indicadores.json")
-    gravar_json(lista_insights, saida / "insights.json")
+
+def executar(entrada: Path, saida: Path) -> dict:
+    import graficos
+
+    df, resultado = analisar_planilha(entrada)
+    arquivos = graficos.gerar_todos(df, saida / "graficos")
+    resultado["indicadores"]["graficos"] = arquivos
+
+    for nome, dados in resultado.items():
+        gravar_json(dados, saida / f"{nome}.json")
     df.to_csv(saida / "base_tratada.csv", index=False, encoding="utf-8")
 
     return {
         "clientes": len(df),
-        "insights": len(lista_insights),
+        "insights": len(resultado["insights"]),
         "graficos": len(arquivos),
-        "relatorio": relatorio,
+        "relatorio": resultado["indicadores"]["relatorio_tratamento"],
     }
 
 

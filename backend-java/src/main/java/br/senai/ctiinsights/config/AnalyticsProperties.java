@@ -9,11 +9,38 @@ import org.springframework.stereotype.Component;
 public class AnalyticsProperties {
 
     private final Python python = new Python();
+    private String etlBaseUrl = "";
+    private String etlApiKey = "";
+    private boolean requireEtl;
     private String uploadDir = "uploads";
     private long timeoutSeconds = 120;
 
     public Python getPython() {
         return python;
+    }
+
+    public String getEtlBaseUrl() {
+        return etlBaseUrl;
+    }
+
+    public void setEtlBaseUrl(String etlBaseUrl) {
+        this.etlBaseUrl = etlBaseUrl;
+    }
+
+    public String getEtlApiKey() {
+        return etlApiKey;
+    }
+
+    public void setEtlApiKey(String etlApiKey) {
+        this.etlApiKey = etlApiKey;
+    }
+
+    public boolean isRequireEtl() {
+        return requireEtl;
+    }
+
+    public void setRequireEtl(boolean requireEtl) {
+        this.requireEtl = requireEtl;
     }
 
     public String getUploadDir() {
