@@ -1,15 +1,16 @@
 package br.senai.ctiinsights.dto;
 
-import java.util.List;
-
-/** Resultado do envio da planilha, exibido na tela de upload. */
+/**
+ * Resultado do envio, exibido na tela de upload.
+ * Os totais sao os que o Python devolveu depois de gravar o lote no banco.
+ */
 public record UploadResponse(
+        Long loteId,
         String arquivo,
-        int linhasLidas,
-        int clientesImportados,
-        int clientesAtualizados,
-        int contratosImportados,
-        long duracaoMs,
-        List<InsightResponse> insights,
-        List<String> avisos) {
+        int linhasRecebidas,
+        int clientesGravados,
+        int contratosGravados,
+        int insightsGerados,
+        int linhasRecusadasNoPython,
+        long duracaoMs) {
 }

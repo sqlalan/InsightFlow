@@ -22,9 +22,9 @@ public class TelemetriaService {
     /**
      * Grava em transacao propria (REQUIRES_NEW).
      *
-     * O registro de falha e feito de dentro do catch do ImportacaoService, que
-     * roda em transacao: sem transacao separada, o rollback do upload apagaria
-     * justamente o evento de erro que se queria guardar.
+     * O registro de falha e feito de dentro de um catch: se quem chamou estiver
+     * em uma transacao, sem transacao separada o rollback apagaria justamente o
+     * evento de erro que se queria guardar.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void registrar(String evento, String status, String detalhe, long duracaoMs) {

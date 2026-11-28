@@ -63,8 +63,8 @@ export const insightsSimulados = [
 ]
 
 export const telemetriaSimulada = [
-  { id: 2, evento: 'ANALISE_PYTHON', status: 'OK', detalhe: '3 insights gerados', duracaoMs: 4200, timestamp: '2026-09-30T14:20:00' },
-  { id: 1, evento: 'UPLOAD', status: 'OK', detalhe: '52 linhas lidas', duracaoMs: 850, timestamp: '2026-09-30T14:19:55' },
+  { id: 2, evento: 'ETL_PYTHON', status: 'OK', detalhe: 'Lote 2: 52 clientes gravados', duracaoMs: 4200, timestamp: '2026-09-30T14:20:00' },
+  { id: 1, evento: 'ETL_PYTHON', status: 'OK', detalhe: 'Lote 1: 48 clientes gravados', duracaoMs: 5100, timestamp: '2026-09-23T10:02:00' },
 ]
 
 /** Resumo da qualidade da última planilha: o que o tratamento encontrou. */

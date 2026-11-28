@@ -43,12 +43,6 @@
       <artifactId>postgresql</artifactId>
       <scope>runtime</scope>
     </dependency>
-    <!-- leitura/validacao do arquivo .xlsx antes de acionar o Python -->
-    <dependency>
-      <groupId>org.apache.poi</groupId>
-      <artifactId>poi-ooxml</artifactId>
-      <version>5.4.0</version>
-    </dependency>
     <!-- banco em memoria do perfil "local": permite rodar a API sem o banco do Azure -->
     <dependency>
       <groupId>com.h2database</groupId>

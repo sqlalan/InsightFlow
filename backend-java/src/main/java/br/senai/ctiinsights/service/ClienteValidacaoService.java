@@ -8,11 +8,12 @@ import java.util.Set;
 import org.springframework.stereotype.Service;
 
 /**
- * Validacao complementar do lote recebido em /api/clientes/validar.
+ * Validacao complementar do lote (aula 10).
  *
  * O DTO confere cada linha sozinha. O que depende de olhar a lista inteira
  * (codigo repetido) ou de alterar o conteudo (padronizar textos) fica aqui.
- * Nesta etapa nada e gravado: a lista preparada volta em JSON.
+ * Usado por /api/clientes/validar (devolve a lista, nada e gravado) e por
+ * /api/uploads/validadas (a lista preparada segue para o Python).
  */
 @Service
 public class ClienteValidacaoService {
