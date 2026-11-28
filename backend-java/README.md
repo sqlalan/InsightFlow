@@ -43,13 +43,13 @@ perfil `local` (H2 em memória): o Python não enxerga esse banco.
 
 | Variável | Padrão | Para que serve |
 | -------- | ------ | -------------- |
-| `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` | PostgreSQL local | conexão com o PostgreSQL no Azure |
+| `DB_URL` / `DB_USER` / `DB_PASSWORD` | PostgreSQL local | conexão com o PostgreSQL no Azure (`DB_USERNAME` também vale) |
 | `CORS_ORIGINS` | `http://localhost:5173,http://localhost:4173` | domínios liberados (Vercel em produção) |
 | `ETL_URL` | `http://localhost:8000/etl` | endereço do `POST /etl` do serviço Python |
 | `ETL_KEY` | vazio | chave enviada no cabeçalho `X-ETL-Key`; igual ao `ETL_API_KEY` do Python |
-| `PORT` | `8080` | porta HTTP (o Render define automaticamente) |
-| `AUTH_ADMIN_EMAIL` | vazio | e-mail da conta administrativa, criada ao iniciar a API; vazio = ninguém aprova contas novas |
-| `AUTH_ADMIN_PASSWORD` | vazio | senha administrativa de pelo menos 8 caracteres |
+| `PORT` | `8080` | porta HTTP |
+| `ADMIN_EMAIL` | vazio | e-mail da conta administrativa, criada ao iniciar a API; vazio = ninguém aprova contas novas (`AUTH_ADMIN_EMAIL` também vale) |
+| `ADMIN_PASSWORD` | vazio | senha administrativa de pelo menos 8 caracteres (`AUTH_ADMIN_PASSWORD` também vale) |
 
 ## Endpoints
 

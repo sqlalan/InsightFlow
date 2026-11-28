@@ -172,7 +172,7 @@ InsightFlow/
 ├── docs/
 │   ├── diagrama/       diagrama-classes.png
 │   └── prototipos/     telas do sistema em .png
-└── render.yaml
+└── testes/            testar_tudo.py: confere Java, Python e banco publicados
 ```
 
 ---
@@ -264,7 +264,7 @@ O `limpeza.py` também os conhece (`equivalentes`) para o modo de estudo, que l�
 
 | Integrante | Responsabilidade | Evidência no repositório |
 | ---------- | ---------------- | ------------------------ |
-| **Alan Muterle da Silva** | Consolidação da entrega, repositório e cadastro na SAGA. Publicação nos serviços gratuitos | histórico do Git, `README.md`, `render.yaml`, `frontend-vue/vercel.json` |
+| **Alan Muterle da Silva** | Consolidação da entrega, repositório e cadastro na SAGA. Publicação nos serviços gratuitos | histórico do Git, `README.md`, `docs/DEPLOY.md`, `testes/testar_tudo.py`, `frontend-vue/vercel.json` |
 | **Raphael Reche** | Levantamento da problemática junto à CTI: uso atual da planilha, evidências de inconsistência e consequências. Confidencialidade dos dados e LGPD | seção [O problema](#o-problema), seção [Confidencialidade](#confidencialidade), `analytics-python/exemplos/CTI_Insights_modelo_upload_aula.xlsx` |
 | **Rogerio Bertolino** | Formulação e teste das hipóteses. Rotinas de tratamento e análise estatística dos dados | `analytics-python/limpeza.py`, `analytics-python/analise.py`, `analytics-python/insights.py`, `analytics-python/graficos.py`, `analytics-python/tests/test_limpeza.py` |
 | **Maycol Ticona** | Modelagem das classes do domínio e diagrama. Implementação da API e do banco | `docs/diagrama/diagrama-classes.png`, `backend-java/src/main/java/br/senai/ctiinsights/domain/`, `database/schema.sql`, `backend-java/src/test/java/` |
@@ -287,7 +287,7 @@ O `limpeza.py` também os conhece (`equivalentes`) para o modo de estudo, que l�
 | **Desenvolvimento Back-end** | modelo de classes, CRUD REST completo, 3 exceções customizadas, chamada do Python por HTTP (`PythonEtlService` → FastAPI), CORS | `backend-java/` |
 | **Ciência de Dados** | padronização da planilha, estatística descritiva, testes de hipótese, correlação, 6 gráficos, lista de insights | `analytics-python/` |
 | **Automação Industrial** | integração entre sistemas, dashboards como painel de monitoramento, histórico de processamento | `backend-java/` (`TelemetriaService`), `frontend-vue/` (Relatórios) |
-| **Computação em Nuvem** | publicação em Vercel + Render + Azure Database for PostgreSQL, variáveis de ambiente, HTTPS, monitoramento | `render.yaml`, `frontend-vue/vercel.json`, `backend-java/Dockerfile` |
+| **Computação em Nuvem** | publicação em Vercel + Azure App Service (Java e Python) + Azure Database for PostgreSQL, GitHub Actions, variáveis de ambiente, HTTPS, health check | `docs/DEPLOY.md`, `testes/testar_tudo.py`, `frontend-vue/vercel.json`, `backend-java/Dockerfile` |
 | **Relações Humanas e Cidadania** | divisão de tarefas, confidencialidade dos dados da CTI, reflexão sobre LGPD | seção [Confidencialidade](#confidencialidade) |
 
 ---
@@ -321,13 +321,19 @@ O `limpeza.py` também os conhece (`equivalentes`) para o modo de estudo, que l�
 
 | Camada | Serviço | Plano |
 | ------ | ------- | ----- |
-| Front-end | Vercel | gratuito |
-| API + Python | Render (Docker) | gratuito |
-| Banco | Azure Database for PostgreSQL (Flexible Server) | conta Azure for Students / gratuita |
+| Front-end | Vercel | Hobby (gratuito) |
+| API Java | Azure App Service (Java 21, Linux) | Gratuito F1 |
+| Python (FastAPI) | Azure App Service (Python 3.12, Linux) | Gratuito F1 |
+| Banco | Azure Database for PostgreSQL (Flexible Server) | conta Azure for Students |
 
-Java e Python ficam no **mesmo container** porque o `ProcessBuilder` só enxerga
-um processo local. Nenhuma credencial está no repositório: tudo vem de variável
-de ambiente (`render.yaml` e `.env.example`).
+Java e Python são dois Aplicativos Web separados, ligados por HTTP (`ETL_URL`).
+O GitHub Actions faz o build e publica cada um a cada push na `main`. Nenhuma
+credencial está no repositório: tudo vem de variável de ambiente cadastrada em
+cada serviço (os modelos estão nos `.env.example`).
+
+O passo a passo, adaptado às pastas deste repositório, está em
+[docs/DEPLOY.md](docs/DEPLOY.md). Depois de publicar, confira tudo com
+`python testes/testar_tudo.py --back <url-java> --python <url-python>`.
 
 ## Confidencialidade
 

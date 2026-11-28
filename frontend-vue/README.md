@@ -19,7 +19,8 @@ npm run preview  # serve o build
 ```
 
 `VITE_API_URL` define o endereço da API. Sem ele, o padrão é
-`http://localhost:8080`. Em produção, aponta para o serviço do Render.
+`http://localhost:8080`. Em produção, aponta para a API na Azure, **sem `/api` no fim**
+(o código já escreve `/api/...` em cada rota).
 
 ## Rotas
 

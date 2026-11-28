@@ -85,7 +85,7 @@ Invoke-RestMethod "$base/api/clientes/$($cliente.id)" -Method Delete -Headers $h
 Invoke-RestMethod "$base/api/auth/logout" -Method Post -Headers $headers
 ```
 
-Resultados esperados: saúde `UP`; login retorna token, e-mail e `expiresAt`;
+Resultados esperados: saúde `{"status":"ok"}`; login retorna token, e-mail e `expiresAt`;
 cadastro retorna um ID e código `CTI-001`; PATCH retorna nível `B`; DELETE e
 logout retornam 204 sem corpo. Repetir o cadastro retorna 409. Consultar a API
 sem token ou depois do logout retorna 401. Nível inválido retorna 400.
@@ -158,11 +158,12 @@ A implementação oferece uma conta administrativa. Não inclui cadastro de
 usuários, SSO, recuperação de senha ou segundo fator. Os tokens ficam em memória:
 uma implantação com várias instâncias precisa de um armazenamento compartilhado.
 O navegador guarda o token em sessionStorage, ou localStorage com “manter conectado”.
-As pastas `uploads` e `output/execucao-*` preservam arquivos para diagnóstico;
-defina uma política de remoção conforme a necessidade da empresa.
+A planilha não é gravada no servidor: o navegador lê o arquivo e envia só as
+linhas válidas em JSON.
 
-O `render.yaml` usa `/api/health`, público e sem dados comerciais. Ele informa
-disponibilidade HTTP, sem testar o Python ou a conexão ao banco em cada chamada.
+O `/api/health` é público e sem dados comerciais. Ele informa disponibilidade
+HTTP, sem testar o Python ou a conexão ao banco em cada chamada; o
+`testes/testar_tudo.py` confere as três partes de uma vez.
 Configure credenciais, CORS, banco e HTTPS no ambiente de publicação.
 
 ## 10. Checklist de entrega
