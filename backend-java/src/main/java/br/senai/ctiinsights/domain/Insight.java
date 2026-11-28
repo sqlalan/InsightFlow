@@ -14,6 +14,8 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.LocalDateTime;
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
 
 /**
  * Classe base dos insights estrategicos exibidos no dashboard.
@@ -41,6 +43,16 @@ public abstract class Insight {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "cliente_id")
     private Cliente cliente;
+
+    /**
+     * Contrato 1 -> N Insight (aula de Model). Opcional, como o cliente: os
+     * insights gerais da carteira ficam sem os dois. Se o contrato for apagado
+     * (o Python troca os contratos a cada planilha), o insight dele vai junto.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "contrato_id")
+    @OnDelete(action = OnDeleteAction.CASCADE)
+    private Contrato contrato;
 
     protected Insight() {
         // exigido pelo JPA
@@ -82,5 +94,13 @@ public abstract class Insight {
 
     public void setCliente(Cliente cliente) {
         this.cliente = cliente;
+    }
+
+    public Contrato getContrato() {
+        return contrato;
+    }
+
+    public void setContrato(Contrato contrato) {
+        this.contrato = contrato;
     }
 }

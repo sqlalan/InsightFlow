@@ -5,9 +5,12 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
+import java.util.ArrayList;
+import java.util.List;
 
-/** Servico do catalogo da CTI (link dedicado, cloud, telefonia...). */
+/** Servico do catalogo da CTI (link dedicado, cloud, telefonia...). 1 servico -> N contratos. */
 @Entity
 @Table(name = "servico")
 public class Servico {
@@ -21,6 +24,10 @@ public class Servico {
 
     @Column(length = 60)
     private String categoria;
+
+    /** Os contratos deste servico. mappedBy: a chave (servico_id) fica no Contrato. */
+    @OneToMany(mappedBy = "servico")
+    private List<Contrato> contratos = new ArrayList<>();
 
     protected Servico() {
         // exigido pelo JPA
@@ -49,5 +56,9 @@ public class Servico {
 
     public void setCategoria(String categoria) {
         this.categoria = categoria;
+    }
+
+    public List<Contrato> getContratos() {
+        return contratos;
     }
 }
