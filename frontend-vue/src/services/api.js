@@ -111,8 +111,18 @@ export function enviarValidadas(lote) {
   return api.post('/api/uploads/validadas', lote).then((resposta) => resposta.data)
 }
 
-export function buscarIndicadores() {
-  return api.get('/api/indicadores').then((resposta) => resposta.data)
+/**
+ * Gráficos de uma planilha: { lote, geradoEm, estatisticas }. "estatisticas" é o
+ * JSON que o Python gravou no banco. Sem loteId, o Spring devolve o último lote
+ * processado.
+ */
+export function buscarDashboard(loteId) {
+  return api.get('/api/dashboard', { params: { loteId } }).then((resposta) => resposta.data)
+}
+
+/** Últimos lotes enviados, para a caixa de escolha do dashboard. */
+export function listarLotes() {
+  return api.get('/api/dashboard/lotes').then((resposta) => resposta.data)
 }
 
 export function buscarInsights() {

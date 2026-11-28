@@ -65,7 +65,7 @@ mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=local   # Windows (cmd/Power
 | ---- | ---- | --------- |
 | `/` | Home pública | Apresentação do InsightFlow CTI, funcionalidades (Upload, Dashboard, Relatórios) e botão que leva ao Login. Sem sidebar. |
 | `/login` | Login | E-mail, senha e botão "Entrar". Validação só no navegador; autenticação real fica para as próximas sprints. |
-| `/dashboard` | Dashboard | Cards de indicadores, 4 gráficos (segmento, nível, faixa de faturamento, evolução), tabela de clientes e insights. |
+| `/dashboard` | Dashboard | Gráficos da planilha escolhida (lido do JSON que o Python gravou): 5 cartões, 5 gráficos (segmento, nível, consultor, serviço, mês), maiores clientes, insights e a carteira editável. |
 | `/upload` | Upload | Seleção da planilha (.xlsx/.xls), nome do arquivo, status da leitura e prévia dos dados. |
 | `/relatorios` | Relatórios | Qualidade dos dados (registros, campos vazios, duplicidades), histórico de processamento, insights e exportação em CSV. |
 

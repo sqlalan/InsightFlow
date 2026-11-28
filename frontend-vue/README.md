@@ -2,7 +2,7 @@
 
 Front-end do InsightFlow CTI.
 **Vue 3** (`<script setup>`) + **Vite** + **Tailwind CSS 4** + **Vue Router 4** +
-**Pinia** + **Chart.js** (via `vue-chartjs`) + **axios** + **xlsx** (SheetJS).
+**Pinia** + **Chart.js** + **axios** + **xlsx** (SheetJS).
 
 O `xlsx` é instalado do endereço oficial da SheetJS (`cdn.sheetjs.com`), não do
 registro do npm: lá a última versão é a 0.18.5, com duas falhas de segurança
@@ -28,7 +28,7 @@ npm run preview  # serve o build
 | `/`          | Landing page                      | concluída |
 | `/login`     | Autenticação                      | UI concluída, API pendente |
 | `/upload`    | Envio da planilha Excel           | concluída |
-| `/dashboard` | Indicadores, gráficos e carteira  | concluída |
+| `/dashboard` | Gráficos do lote (JSON do Python) e carteira | concluída |
 | `/relatorios`| Histórico, insights e exportação CSV | concluída |
 | `*`          | Redireciona para `/`              | — |
 
@@ -58,10 +58,8 @@ src/
         ├── grafico.js         registro do Chart.js + paleta e escalas do tema
         ├── PainelGrafico.vue  moldura comum (título, estado vazio, altura)
         ├── CardIndicador.vue  cartão reaproveitado na linha de indicadores
-        ├── GraficoSegmento.vue     barras — clientes por segmento
-        ├── GraficoNivel.vue        rosca — distribuição A/B/C
-        ├── GraficoFaturamento.vue  barras horizontais — faixa de faturamento
-        ├── GraficoEvolucao.vue     linha — contratações por mês
+        ├── BaseChart.vue      desenha UM gráfico (barra, linha ou rosca); usado 5 vezes
+        ├── StatusBadge.vue    etiqueta do status do lote (PROCESSADO, ERRO...)
         ├── TabelaClientes.vue      busca, filtro, ordenação, PATCH e DELETE
         └── ListaInsights.vue       insights em texto
 ```
@@ -71,8 +69,9 @@ src/
 A tela de upload guarda o estado no **Pinia** (`stores/uploadStore.js`): arquivo,
 prévia, avisos e resultado do envio ficam na store e são lidos pela view, pelo
 componente de envio e pelo diálogo. Nas demais telas, os componentes recebem
-dados por **props** e devolvem eventos por **emit** — quem busca da API é a view. `DashboardView` faz as três chamadas em paralelo
-(`Promise.all`) e passa os recortes para cada gráfico; `TabelaClientes` guarda
+dados por **props** e devolvem eventos por **emit** — quem busca da API é a view. `DashboardView` busca
+`GET /api/dashboard` (o JSON que o Python gravou em `estatistica_lote`) e passa
+cada lista do JSON (`porSegmento`, `porNivel`...) para um `BaseChart`; `TabelaClientes` guarda
 apenas o estado da própria tela (busca, filtro, ordenação) com `ref`/`computed`,
 e avisa o pai com `@alterado` depois de alterar um cliente.
 
@@ -109,8 +108,8 @@ Tailwind 4 para extraí-lo é a diretiva `@utility` — não voltar a escrever C
 ## Responsividade
 
 Testar em pelo menos duas larguras (exigência do plano de ensino). Os
-breakpoints usados são `sm`, `lg` e `xl`: a linha de indicadores vai de 1 para 2 e
-depois 4 colunas, os gráficos de 1 para 2 colunas, e a tabela rola
+breakpoints usados são `sm`, `lg` e `2xl`: a linha de indicadores vai de 1 para 2,
+3 e depois 5 colunas, os gráficos de 1 para 2 colunas, e a tabela rola
 horizontalmente dentro do próprio card em telas estreitas.
 
 ## Pendências
