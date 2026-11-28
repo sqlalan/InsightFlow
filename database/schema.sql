@@ -95,6 +95,8 @@ CREATE TABLE insight (
     descricao               VARCHAR(400) NOT NULL,
     gerado_em               TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     cliente_id              BIGINT REFERENCES cliente (id) ON DELETE CASCADE,
+    -- Contrato 1 -> N Insight (opcional, como o cliente)
+    contrato_id             BIGINT REFERENCES contrato (id) ON DELETE CASCADE,
     -- InsightSegmento
     segmento                VARCHAR(80),
     participacao_percentual DOUBLE PRECISION,
@@ -158,6 +160,7 @@ CREATE INDEX idx_contrato_cliente    ON contrato (cliente_id);
 CREATE INDEX idx_contrato_servico    ON contrato (servico_id);
 CREATE INDEX idx_contrato_data       ON contrato (data_inicio);
 CREATE INDEX idx_insight_gerado_em   ON insight (gerado_em DESC);
+CREATE INDEX idx_insight_contrato    ON insight (contrato_id);
 CREATE INDEX idx_telemetria_momento  ON telemetria (timestamp DESC);
 
 -- ---------------------------------------------------------------------------
