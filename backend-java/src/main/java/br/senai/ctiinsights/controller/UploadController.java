@@ -21,7 +21,9 @@ public class UploadController {
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public UploadResponse enviar(@RequestParam("arquivo") MultipartFile arquivo) {
-        return importacao.importar(arquivo);
+    public UploadResponse enviar(@RequestParam("arquivo") MultipartFile arquivo,
+            @RequestParam(required = false) String arquivoOriginal,
+            @RequestParam(defaultValue = "0") int linhasForaDoEnvio) {
+        return importacao.importar(arquivo, arquivoOriginal, linhasForaDoEnvio);
     }
 }

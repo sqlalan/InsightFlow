@@ -11,5 +11,6 @@ public record UploadResponse(
         int contratosImportados,
         long duracaoMs,
         List<InsightResponse> insights,
-        List<String> avisos) {
+        List<String> avisos,
+        Long loteId) {
 }

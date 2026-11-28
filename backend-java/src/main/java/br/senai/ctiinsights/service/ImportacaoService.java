@@ -11,7 +11,10 @@ import br.senai.ctiinsights.domain.InsightServico;
 import br.senai.ctiinsights.domain.NivelCliente;
 import br.senai.ctiinsights.domain.Servico;
 import br.senai.ctiinsights.domain.StatusContrato;
+import br.senai.ctiinsights.dto.ClienteResponse;
 import br.senai.ctiinsights.dto.InsightResponse;
+import br.senai.ctiinsights.dto.LoteResultado.ContratoDoLote;
+import br.senai.ctiinsights.dto.LoteResultado.Qualidade;
 import br.senai.ctiinsights.dto.UploadResponse;
 import br.senai.ctiinsights.repository.ClienteRepository;
 import br.senai.ctiinsights.repository.ConsultorRepository;
@@ -24,6 +27,8 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -43,10 +48,11 @@ public class ImportacaoService {
     private final ServicoRepository servicos;
     private final InsightRepository insights;
     private final AnalyticsProperties propriedades;
+    private final LoteImportacaoService lotes;
 
     public ImportacaoService(PlanilhaService planilhas, AnaliseService analises, TelemetriaService telemetria,
             ClienteRepository clientes, ConsultorRepository consultores, ServicoRepository servicos,
-            InsightRepository insights, AnalyticsProperties propriedades) {
+            InsightRepository insights, AnalyticsProperties propriedades, LoteImportacaoService lotes) {
         this.planilhas = planilhas;
         this.analises = analises;
         this.telemetria = telemetria;
@@ -55,10 +61,14 @@ public class ImportacaoService {
         this.servicos = servicos;
         this.insights = insights;
         this.propriedades = propriedades;
+        this.lotes = lotes;
     }
 
     @Transactional
-    public UploadResponse importar(MultipartFile arquivo) {
+    public UploadResponse importar(MultipartFile arquivo, String arquivoOriginal, int linhasForaDoEnvio) {
+        if (linhasForaDoEnvio < 0 || linhasForaDoEnvio >= 1_048_576) {
+            throw new IllegalArgumentException("Quantidade inválida de linhas fora do envio.");
+        }
         long inicio = System.currentTimeMillis();
         Path destino = planilhas.salvar(arquivo, Path.of(propriedades.getUploadDir()));
         int linhas;
@@ -84,17 +94,25 @@ public class ImportacaoService {
                 resultado.clientes().size() + " clientes analisados", resultado.duracaoMs());
 
         Contadores contadores = gravarClientes(resultado.clientes());
-        List<Insight> gerados = gravarInsights(resultado.insights());
+        List<InsightResponse> gerados = gravarInsights(resultado.insights()).stream().map(InsightResponse::de).toList();
+        JsonNode relatorio = resultado.indicadores().path("relatorio_tratamento");
+        var qualidade = new Qualidade(linhasForaDoEnvio, Math.max(0, linhas - contadores.clientesDoLote.size()),
+                relatorio.path("linhas_sem_codigo_removidas").asInt(), relatorio.path("codigos_duplicados_removidos").asInt(),
+                relatorio.path("faturamento_ausente").asInt(), relatorio.path("clientes_sem_servico").asInt());
+        String nome = nomeDoLote(arquivoOriginal, arquivo.getOriginalFilename());
+        Long loteId = lotes.registrar(nome, linhas + linhasForaDoEnvio, contadores.clientesDoLote,
+                contadores.contratosDoLote, gerados, qualidade, contadores.avisos);
 
         return new UploadResponse(
-                destino.getFileName().toString(),
+                nome,
                 linhas,
                 contadores.criados,
                 contadores.atualizados,
                 contadores.contratos,
                 System.currentTimeMillis() - inicio,
-                gerados.stream().map(InsightResponse::de).toList(),
-                contadores.avisos);
+                gerados,
+                contadores.avisos,
+                loteId);
     }
 
     private Contadores gravarClientes(JsonNode tratados) {
@@ -105,7 +123,7 @@ public class ImportacaoService {
                 contadores.avisos.add("Linha ignorada: cliente sem código.");
                 continue;
             }
-            Cliente cliente = clientes.findByCodigoCti(codigo).orElse(null);
+            Cliente cliente = clientes.buscarParaImportacao(codigo).orElse(null);
             if (cliente == null) {
                 cliente = new Cliente(codigo, texto(linha, "segmento"),
                         NivelCliente.of(texto(linha, "nivel")), decimal(linha, "faturamento_anual"));
@@ -118,12 +136,16 @@ public class ImportacaoService {
             }
             cliente.setConsultor(consultorDe(texto(linha, "consultor")));
             clientes.save(cliente);
-            contadores.contratos += gravarContratos(cliente, linha, contadores);
+            long contratosAtivos = gravarContratos(cliente, linha, contadores);
+            contadores.clientesDoLote.add(new ClienteResponse(cliente.getId(), cliente.getCodigoCti(),
+                    cliente.getSegmento(), cliente.getNivel().name(), cliente.getFaturamentoAnual(),
+                    cliente.calcularFaixaFaturamento().getDescricao(),
+                    cliente.getConsultor() == null ? null : cliente.getConsultor().getNome(), contratosAtivos));
         }
         return contadores;
     }
 
-    private int gravarContratos(Cliente cliente, JsonNode linha, Contadores contadores) {
+    private long gravarContratos(Cliente cliente, JsonNode linha, Contadores contadores) {
         JsonNode lista = linha.path("servicos_contratados");
         if (!lista.isArray() || lista.isEmpty()) {
             contadores.avisos.add("Cliente " + cliente.getCodigoCti() + " sem serviço informado.");
@@ -131,11 +153,16 @@ public class ImportacaoService {
         }
         LocalDate inicio = data(linha, "data_inicio");
         StatusContrato status = StatusContrato.of(texto(linha, "status"));
-        int novos = 0;
+        long ativos = 0;
+        Set<String> servicosDaLinha = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         for (JsonNode nome : lista) {
             String nomeServico = nome.asText("").trim();
-            if (nomeServico.isEmpty()) {
+            if (nomeServico.isEmpty() || !servicosDaLinha.add(nomeServico)) {
                 continue;
+            }
+            contadores.contratosDoLote.add(new ContratoDoLote(cliente.getCodigoCti(), nomeServico, inicio, status));
+            if (status == StatusContrato.ATIVO) {
+                ativos++;
             }
             boolean jaContratado = cliente.getContratos().stream()
                     .anyMatch(contrato -> contrato.getServico().getNome().equalsIgnoreCase(nomeServico));
@@ -145,9 +172,9 @@ public class ImportacaoService {
             Servico servico = servicos.findByNomeIgnoreCase(nomeServico)
                     .orElseGet(() -> servicos.save(new Servico(nomeServico, texto(linha, "categoria_servico"))));
             cliente.adicionarContrato(new Contrato(inicio, status, servico));
-            novos++;
+            contadores.contratos++;
         }
-        return novos;
+        return ativos;
     }
 
     private List<Insight> gravarInsights(JsonNode lista) {
@@ -211,11 +238,21 @@ public class ImportacaoService {
         }
     }
 
+    private static String nomeDoLote(String nomeOriginal, String nomeRecebido) {
+        String nome = nomeOriginal == null || nomeOriginal.isBlank() ? nomeRecebido : nomeOriginal;
+        nome = nome == null ? "" : nome.replace('\\', '/').replaceAll("\\p{Cntrl}", "").strip();
+        nome = nome.substring(nome.lastIndexOf('/') + 1).strip();
+        int limite = Math.min(255, nome.codePointCount(0, nome.length()));
+        return nome.isBlank() ? "planilha" : nome.substring(0, nome.offsetByCodePoints(0, limite));
+    }
+
     /** Acumula o que foi gravado para montar o resumo da tela de upload. */
     private static final class Contadores {
         private int criados;
         private int atualizados;
         private int contratos;
         private final List<String> avisos = new ArrayList<>();
+        private final List<ClienteResponse> clientesDoLote = new ArrayList<>();
+        private final List<ContratoDoLote> contratosDoLote = new ArrayList<>();
     }
 }

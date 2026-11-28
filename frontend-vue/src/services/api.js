@@ -101,9 +101,13 @@ export function validarClientes(clientes) {
 }
 
 /** Envia a planilha Excel e devolve o resumo do processamento. */
-export function enviarPlanilha(arquivo, aoProgredir) {
+export function enviarPlanilha(arquivo, aoProgredir, revisao) {
   const dados = new FormData()
   dados.append('arquivo', arquivo)
+  if (revisao) {
+    dados.append('arquivoOriginal', revisao.arquivoOriginal)
+    dados.append('linhasForaDoEnvio', revisao.linhasForaDoEnvio)
+  }
 
   return api
     .post('/api/planilhas', dados, {
@@ -119,6 +123,14 @@ export function enviarPlanilha(arquivo, aoProgredir) {
 
 export function buscarIndicadores() {
   return api.get('/api/indicadores').then((resposta) => resposta.data)
+}
+
+export function listarLotes() {
+  return api.get('/api/dashboard/lotes').then((resposta) => resposta.data)
+}
+
+export function buscarLote(id) {
+  return api.get(`/api/dashboard/lotes/${encodeURIComponent(id)}`).then((resposta) => resposta.data)
 }
 
 export function buscarInsights() {

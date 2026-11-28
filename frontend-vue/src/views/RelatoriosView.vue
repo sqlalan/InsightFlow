@@ -1,8 +1,10 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import PainelNav from '../components/layout/PainelNav.vue'
 import ListaInsights from '../components/dashboard/ListaInsights.vue'
+import SeletorLote from '../components/dashboard/SeletorLote.vue'
+import { useLotes } from '../composables/useLotes'
 import { buscarInsights, buscarTelemetria, listarClientes } from '../services/api'
 import {
   clientesSimulados,
@@ -11,45 +13,48 @@ import {
   telemetriaSimulada,
 } from '../services/dadosSimulados'
 
-const insights = ref([])
-const eventos = ref([])
-const clientes = ref([])
-const carregando = ref(true)
-const erro = ref('')
-const simulado = ref(false)
-
-/** Uma única carga: usada na montagem e no botão de atualizar. */
-async function carregar() {
-  carregando.value = true
-  erro.value = ''
-  simulado.value = false
-  try {
-    const [dadosInsights, dadosEventos, dadosClientes] = await Promise.all([
-      buscarInsights(),
-      buscarTelemetria(),
-      listarClientes(),
-    ])
-    insights.value = dadosInsights
-    eventos.value = dadosEventos
-    clientes.value = dadosClientes
-  } catch (falha) {
-    // status 0 = servidor fora do ar: mostra os dados simulados em vez de tela vazia
-    if (falha.status === 0) {
-      insights.value = insightsSimulados
-      eventos.value = telemetriaSimulada
-      clientes.value = clientesSimulados
-      simulado.value = true
-    } else {
-      erro.value = falha.message
-    }
-  } finally {
-    carregando.value = false
-  }
+async function buscarCarteira() {
+  const [insights, eventos, clientes] = await Promise.all([
+    buscarInsights(), buscarTelemetria(), listarClientes(),
+  ])
+  return { insights, eventos, clientes }
 }
 
-onMounted(carregar)
+const { loteId, lotes, lote, resultado, carregando, erro, simulado, carregar } = useLotes(buscarCarteira, {
+  insights: insightsSimulados, eventos: telemetriaSimulada, clientes: clientesSimulados,
+})
+const insights = computed(() => resultado.value?.insights ?? [])
+const eventos = computed(() => resultado.value?.eventos ?? [])
+const clientes = computed(() => resultado.value?.clientes ?? [])
+const contratos = computed(() => resultado.value?.contratos ?? [])
+const avisos = computed(() => resultado.value?.avisos ?? [])
+const contratosExibidos = ref(25)
+watch(loteId, () => { contratosExibidos.value = 25 })
+
+const qualidade = computed(() => {
+  if (lote.value) {
+    const dados = resultado.value.qualidade
+    return [
+      ['Linhas na planilha', lote.value.linhasRecebidas],
+      ['Linhas processadas', lote.value.linhasProcessadas],
+      ['Fora do envio', dados.foraDoEnvio],
+      ['Descartadas no tratamento', dados.descartadasNoTratamento],
+      ['Sem código', dados.semCodigo],
+      ['Códigos duplicados no tratamento', dados.codigosDuplicados],
+      ['Faturamento ausente', dados.faturamentoAusente],
+      ['Clientes sem serviço', dados.semServico],
+    ]
+  }
+  return simulado.value ? [
+    ['Registros lidos', qualidadeSimulada.registros],
+    ['Campos vazios', qualidadeSimulada.camposVazios],
+    ['Duplicidades', qualidadeSimulada.duplicidades],
+    ['Registros válidos', qualidadeSimulada.registrosValidos],
+  ] : []
+})
 
 const ultimoProcessamento = computed(() => {
+  if (lote.value) return formatarData(lote.value.processadoEm)
   const analise = eventos.value.find((e) => e.evento === 'ANALISE_PYTHON' && e.status === 'OK')
   return analise ? formatarData(analise.timestamp) : '—'
 })
@@ -112,7 +117,9 @@ function exportarCsv() {
 
   const link = document.createElement('a')
   link.href = url
-  link.download = `relatorio-clientes-${new Date().toISOString().slice(0, 10)}.csv`
+  link.download = lote.value
+    ? `relatorio-clientes-lote-${lote.value.id}.csv`
+    : `relatorio-clientes-${new Date().toISOString().slice(0, 10)}.csv`
   link.click()
   URL.revokeObjectURL(url)
 }
@@ -140,6 +147,14 @@ function exportarCsv() {
         </button>
       </div>
 
+      <div class="mt-6 flex flex-wrap items-end gap-4">
+        <SeletorLote :lotes="lotes" :selecionado="loteId" :carregando="carregando" />
+        <RouterLink v-if="lote" :to="{ path: '/dashboard', query: { lote: loteId } }"
+          class="pb-2 text-sm text-flow-300 underline">
+          Ver dashboard do lote
+        </RouterLink>
+      </div>
+
       <div
         v-if="simulado"
         role="status"
@@ -162,36 +177,28 @@ function exportarCsv() {
         </p>
       </div>
 
-      <!-- Qualidade da última planilha. A API ainda não devolve esses totais,
-           então o bloco só aparece com os dados simulados. -->
       <section
-        v-if="simulado"
+        v-if="qualidade.length"
         class="mt-8 rounded-2xl border border-white/10 bg-ink-900/60 p-5 sm:p-6"
       >
-        <h2 class="text-sm font-semibold text-white">Qualidade dos dados da última planilha</h2>
-        <p class="mt-0.5 text-xs text-mist-500">O que o tratamento encontrou antes de gerar a análise</p>
+        <h2 class="text-sm font-semibold text-white">Qualidade dos dados da planilha</h2>
+        <p v-if="lote" class="mt-1 text-xs text-mist-400">{{ lote.arquivo }}</p>
 
-        <div class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <div class="rounded-xl bg-white/5 p-4">
-            <p class="text-xs font-medium uppercase tracking-wide text-mist-500">Registros lidos</p>
-            <p class="mt-1 text-2xl font-semibold tabular-nums text-white">{{ qualidadeSimulada.registros }}</p>
+        <dl class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div v-for="[rotulo, valor] in qualidade" :key="rotulo" class="rounded-xl bg-white/5 p-4">
+            <dt class="text-xs font-medium uppercase tracking-wide text-mist-500">{{ rotulo }}</dt>
+            <dd class="mt-1 text-2xl font-semibold tabular-nums text-white">{{ valor }}</dd>
           </div>
-          <div class="rounded-xl bg-white/5 p-4">
-            <p class="text-xs font-medium uppercase tracking-wide text-mist-500">Campos vazios</p>
-            <p class="mt-1 text-2xl font-semibold tabular-nums text-signal-400">{{ qualidadeSimulada.camposVazios }}</p>
-          </div>
-          <div class="rounded-xl bg-white/5 p-4">
-            <p class="text-xs font-medium uppercase tracking-wide text-mist-500">Duplicidades</p>
-            <p class="mt-1 text-2xl font-semibold tabular-nums text-red-300">{{ qualidadeSimulada.duplicidades }}</p>
-          </div>
-          <div class="rounded-xl bg-white/5 p-4">
-            <p class="text-xs font-medium uppercase tracking-wide text-mist-500">Registros válidos</p>
-            <p class="mt-1 text-2xl font-semibold tabular-nums text-trust-400">{{ qualidadeSimulada.registrosValidos }}</p>
-          </div>
-        </div>
+        </dl>
+        <details v-if="avisos.length" class="mt-4 text-sm text-mist-300">
+          <summary class="cursor-pointer">Avisos do processamento ({{ avisos.length }})</summary>
+          <ul class="mt-2 list-disc space-y-1 pl-5">
+            <li v-for="(aviso, indice) in avisos" :key="indice">{{ aviso }}</li>
+          </ul>
+        </details>
       </section>
 
-      <section class="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section v-if="resultado || carregando" class="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div class="rounded-2xl border border-white/10 bg-ink-900/60 p-5">
           <p class="text-xs font-medium uppercase tracking-wide text-mist-500">Insights gerados</p>
           <p class="mt-2 text-2xl font-semibold tabular-nums text-white sm:text-3xl">
@@ -200,7 +207,7 @@ function exportarCsv() {
         </div>
         <div class="rounded-2xl border border-white/10 bg-ink-900/60 p-5">
           <p class="text-xs font-medium uppercase tracking-wide text-mist-500">
-            Clientes na carteira
+            {{ loteId ? 'Clientes no lote' : 'Clientes na carteira' }}
           </p>
           <p class="mt-2 text-2xl font-semibold tabular-nums text-white sm:text-3xl">
             {{ clientes.length }}
@@ -208,11 +215,11 @@ function exportarCsv() {
         </div>
         <div class="rounded-2xl border border-white/10 bg-ink-900/60 p-5">
           <p class="text-xs font-medium uppercase tracking-wide text-mist-500">
-            Último processamento
+            {{ loteId ? 'Processado em' : 'Último processamento' }}
           </p>
           <p class="mt-2 text-lg font-semibold text-white">{{ ultimoProcessamento }}</p>
         </div>
-        <div class="rounded-2xl border border-white/10 bg-ink-900/60 p-5">
+        <div v-if="!loteId" class="rounded-2xl border border-white/10 bg-ink-900/60 p-5">
           <p class="text-xs font-medium uppercase tracking-wide text-mist-500">Execuções com erro</p>
           <p
             class="mt-2 text-2xl font-semibold tabular-nums sm:text-3xl"
@@ -225,7 +232,7 @@ function exportarCsv() {
 
       <!-- items-start: o histórico tem poucas linhas e não deve esticar só para
            acompanhar a altura da coluna de insights. -->
-      <div class="mt-6 grid items-start gap-4 lg:grid-cols-3">
+      <div v-if="resultado || carregando" class="mt-6 grid items-start gap-4 lg:grid-cols-3">
         <!-- Histórico vem da classe Telemetria: cada upload e cada execução do
              módulo Python deixam registro, com duração e status. -->
         <section
@@ -233,8 +240,10 @@ function exportarCsv() {
         >
           <header class="mb-4 flex items-end justify-between gap-4">
             <div>
-              <h2 class="text-sm font-semibold text-white">Histórico de processamento</h2>
-              <p class="mt-0.5 text-xs text-mist-500">
+              <h2 class="text-sm font-semibold text-white">
+                {{ loteId ? 'Contratos do lote' : 'Histórico de processamento' }}
+              </h2>
+              <p v-if="!loteId" class="mt-0.5 text-xs text-mist-500">
                 Registro de cada envio de planilha e análise dos dados
               </p>
             </div>
@@ -244,12 +253,40 @@ function exportarCsv() {
               :disabled="!clientes.length"
               @click="exportarCsv"
             >
-              Exportar carteira (CSV)
+              {{ loteId ? 'Exportar lote (CSV)' : 'Exportar carteira (CSV)' }}
             </button>
           </header>
 
           <div v-if="carregando" class="space-y-3">
             <div v-for="n in 4" :key="n" class="h-12 animate-pulse rounded-lg bg-white/5" />
+          </div>
+
+          <div v-else-if="lote" class="overflow-x-auto">
+            <p v-if="!contratos.length" class="py-8 text-center text-sm text-mist-500">Este lote não tem contratos.</p>
+            <table v-else class="w-full min-w-md text-left text-sm">
+              <thead>
+                <tr class="border-b border-white/10 text-xs uppercase tracking-wide text-mist-500">
+                  <th class="py-2 pr-4 font-medium">Cliente</th>
+                  <th class="py-2 pr-4 font-medium">Serviço</th>
+                  <th class="py-2 pr-4 font-medium">Contratação</th>
+                  <th class="py-2 font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="contrato in contratos.slice(0, contratosExibidos)"
+                  :key="JSON.stringify([contrato.codigoCti, contrato.servico])"
+                  class="border-b border-white/5 text-mist-300">
+                  <td class="py-2.5 pr-4">{{ contrato.codigoCti }}</td>
+                  <td class="py-2.5 pr-4">{{ contrato.servico }}</td>
+                  <td class="py-2.5 pr-4 tabular-nums">{{ contrato.dataInicio.split('-').reverse().join('/') }}</td>
+                  <td class="py-2.5">{{ contrato.status }}</td>
+                </tr>
+              </tbody>
+            </table>
+            <button v-if="contratosExibidos < contratos.length" type="button"
+              class="mt-4 text-sm text-flow-300 underline" @click="contratosExibidos += 25">
+              Mostrar mais contratos
+            </button>
           </div>
 
           <p v-else-if="!eventos.length" class="py-8 text-center text-sm text-mist-500">

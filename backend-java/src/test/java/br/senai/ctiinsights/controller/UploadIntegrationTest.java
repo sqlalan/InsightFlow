@@ -38,13 +38,49 @@ class UploadIntegrationTest {
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", bytes);
         String result = mvc.perform(multipart("/api/planilhas").file(file).header("Authorization", token))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        long count = mapper.readTree(result).path("clientesImportados").asLong();
+        var primeiraImportacao = mapper.readTree(result);
+        long primeiroLote = primeiraImportacao.path("loteId").asLong();
+        long count = primeiraImportacao.path("clientesImportados").asLong();
+        assertTrue(primeiroLote > 0, result);
         assertTrue(count > 0, result);
         mvc.perform(get("/api/indicadores").header("Authorization", token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalClientes").value(count));
-        mvc.perform(multipart("/api/planilhas").file(file).header("Authorization", token))
+        String segundoEnvio = mvc.perform(multipart("/api/planilhas").file(file)
+                        .param("arquivoOriginal", "revisao.csv").param("linhasForaDoEnvio", "3")
+                        .header("Authorization", token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.clientesImportados").value(0))
-                .andExpect(jsonPath("$.clientesAtualizados").value(count));
+                .andExpect(jsonPath("$.clientesAtualizados").value(count))
+                .andExpect(jsonPath("$.contratosImportados").value(0))
+                .andReturn().getResponse().getContentAsString();
+        long segundoLote = mapper.readTree(segundoEnvio).path("loteId").asLong();
+        assertTrue(segundoLote > primeiroLote);
+        var invalido = new MockMultipartFile("arquivo", "invalido.xlsx", "application/octet-stream", new byte[]{1, 2});
+        mvc.perform(multipart("/api/planilhas").file(invalido).header("Authorization", token))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/dashboard/lotes")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/dashboard/lotes").header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].id").value(segundoLote))
+                .andExpect(jsonPath("$[0].arquivo").value("revisao.csv"))
+                .andExpect(jsonPath("$[0].linhasRecebidas").value(primeiraImportacao.path("linhasLidas").asInt() + 3));
+        String detalhes = mvc.perform(get("/api/dashboard/lotes/{id}", segundoLote).header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resultado.qualidade.foraDoEnvio").value(3))
+                .andExpect(jsonPath("$.resultado.contratos").isNotEmpty())
+                .andExpect(jsonPath("$.resultado.indicadores.totalClientes").value(count))
+                .andReturn().getResponse().getContentAsString();
+        var cliente = mapper.readTree(detalhes).path("resultado").path("clientes").get(0);
+        String nivelOriginal = cliente.path("nivel").asText();
+        String nivelAlterado = nivelOriginal.equals("A") ? "B" : "A";
+        mvc.perform(patch("/api/clientes/{id}/nivel", cliente.path("id").asLong()).header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"nivel\":\"" + nivelAlterado + "\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/dashboard/lotes/{id}", primeiroLote).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.resultado.clientes[0].nivel").value(nivelOriginal));
+        mvc.perform(get("/api/dashboard/lotes/{id}", segundoLote).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.resultado.clientes[0].nivel").value(nivelOriginal));
+        mvc.perform(get("/api/dashboard/lotes/{id}", segundoLote + 1).header("Authorization", token))
+                .andExpect(status().isNotFound());
         mvc.perform(get("/api/insights").header("Authorization", token)).andExpect(status().isOk());
         mvc.perform(get("/api/telemetria").header("Authorization", token)).andExpect(status().isOk());
     }

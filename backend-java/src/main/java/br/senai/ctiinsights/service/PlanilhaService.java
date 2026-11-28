@@ -95,8 +95,13 @@ public class PlanilhaService {
         Path pasta = diretorio.toAbsolutePath().normalize();
         try (InputStream origem = arquivo.getInputStream()) {
             Files.createDirectories(pasta);
-            Path destino = pasta.resolve(System.currentTimeMillis() + extensao);
-            Files.copy(origem, destino, StandardCopyOption.REPLACE_EXISTING);
+            Path destino = Files.createTempFile(pasta, "planilha-", extensao);
+            try {
+                Files.copy(origem, destino, StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException e) {
+                Files.deleteIfExists(destino);
+                throw e;
+            }
             return destino;
         } catch (IOException e) {
             throw new ExcelInvalidoException("Não foi possível salvar o arquivo. Tente novamente.", e);

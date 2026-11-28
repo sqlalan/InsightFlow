@@ -396,6 +396,9 @@ export const useUploadStore = defineStore('upload', {
         const planilha = montarPlanilha(aprovados, this.arquivo.name)
         this.resultado = await enviarPlanilha(planilha, (valor) => {
           this.progresso = valor
+        }, {
+          arquivoOriginal: this.arquivo.name,
+          linhasForaDoEnvio: this.dadosInvalidos.length,
         })
         return this.resultado
       } catch (falha) {

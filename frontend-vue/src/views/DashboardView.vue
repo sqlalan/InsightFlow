@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import PainelNav from '../components/layout/PainelNav.vue'
 import CardIndicador from '../components/dashboard/CardIndicador.vue'
@@ -8,7 +8,9 @@ import GraficoFaturamento from '../components/dashboard/GraficoFaturamento.vue'
 import GraficoNivel from '../components/dashboard/GraficoNivel.vue'
 import GraficoSegmento from '../components/dashboard/GraficoSegmento.vue'
 import ListaInsights from '../components/dashboard/ListaInsights.vue'
+import SeletorLote from '../components/dashboard/SeletorLote.vue'
 import TabelaClientes from '../components/dashboard/TabelaClientes.vue'
+import { useLotes } from '../composables/useLotes'
 import { buscarIndicadores, buscarInsights, listarClientes } from '../services/api'
 import {
   clientesSimulados,
@@ -16,48 +18,25 @@ import {
   insightsSimulados,
 } from '../services/dadosSimulados'
 
-const indicadores = ref(null)
-const insights = ref([])
-const clientes = ref([])
-const carregando = ref(true)
-const erro = ref('')
-const simulado = ref(false)
+async function buscarCarteira() {
+  const [indicadores, insights, clientes] = await Promise.all([
+    buscarIndicadores(), buscarInsights(), listarClientes(),
+  ])
+  return { indicadores, insights, clientes }
+}
+
+const { loteId, lotes, lote, resultado, carregando, erro, simulado, carregar } = useLotes(buscarCarteira, {
+  indicadores: indicadoresSimulados, insights: insightsSimulados, clientes: clientesSimulados,
+})
+const indicadores = computed(() => resultado.value?.indicadores)
+const insights = computed(() => resultado.value?.insights ?? [])
+const clientes = computed(() => resultado.value?.clientes ?? [])
 
 const ticketMedio = computed(() => {
   const total = indicadores.value?.totalContratos ?? 0
   return total ? (indicadores.value.faturamentoTotal ?? 0) / total : 0
 })
 
-/** Uma única função de carga: usada na montagem e depois de editar a carteira. */
-async function carregar() {
-  carregando.value = true
-  erro.value = ''
-  simulado.value = false
-  try {
-    const [dadosIndicadores, dadosInsights, dadosClientes] = await Promise.all([
-      buscarIndicadores(),
-      buscarInsights(),
-      listarClientes(),
-    ])
-    indicadores.value = dadosIndicadores
-    insights.value = dadosInsights
-    clientes.value = dadosClientes
-  } catch (falha) {
-    // status 0 = servidor fora do ar: mostra os dados simulados em vez de tela vazia
-    if (falha.status === 0) {
-      indicadores.value = indicadoresSimulados
-      insights.value = insightsSimulados
-      clientes.value = clientesSimulados
-      simulado.value = true
-    } else {
-      erro.value = falha.message
-    }
-  } finally {
-    carregando.value = false
-  }
-}
-
-onMounted(carregar)
 </script>
 
 <template>
@@ -81,6 +60,17 @@ onMounted(carregar)
         >
           {{ carregando ? 'Atualizando...' : 'Atualizar' }}
         </button>
+      </div>
+
+      <div class="mt-6 flex flex-wrap items-end gap-4">
+        <SeletorLote :lotes="lotes" :selecionado="loteId" :carregando="carregando" />
+        <RouterLink
+          v-if="lote"
+          :to="{ path: '/relatorios', query: { lote: loteId } }"
+          class="pb-2 text-sm text-flow-300 underline"
+        >
+          Ver qualidade e contratos do lote
+        </RouterLink>
       </div>
 
       <div
@@ -107,9 +97,9 @@ onMounted(carregar)
 
       <!-- Quatro colunas so a partir de xl: com a lateral de 256px ocupando a
            esquerda, abaixo disso o cartao fica estreito demais. -->
-      <section class="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section v-if="resultado || carregando" class="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <CardIndicador
-          rotulo="Clientes na carteira"
+          :rotulo="loteId ? 'Clientes no lote' : 'Clientes na carteira'"
           :valor="indicadores?.totalClientes ?? 0"
           :carregando="carregando"
         />
@@ -133,16 +123,16 @@ onMounted(carregar)
         />
       </section>
 
-      <section class="mt-6 grid gap-4 lg:grid-cols-2">
+      <section v-if="resultado || carregando" class="mt-6 grid gap-4 lg:grid-cols-2">
         <GraficoSegmento :dados="indicadores?.clientesPorSegmento ?? []" />
         <GraficoNivel :dados="indicadores?.clientesPorNivel ?? []" />
         <GraficoFaturamento :dados="indicadores?.clientesPorFaixaFaturamento ?? []" />
         <GraficoEvolucao :dados="indicadores?.evolucaoContratacoes ?? []" />
       </section>
 
-      <div class="mt-6 grid gap-4 lg:grid-cols-3">
+      <div v-if="resultado || carregando" class="mt-6 grid gap-4 lg:grid-cols-3">
         <div class="lg:col-span-2">
-          <TabelaClientes :clientes="clientes" :carregando="carregando" @alterado="carregar" />
+          <TabelaClientes :clientes="clientes" :carregando="carregando" :somente-leitura="!!loteId || simulado" @alterado="carregar" />
         </div>
         <ListaInsights :insights="insights" :carregando="carregando" />
       </div>

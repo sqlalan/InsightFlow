@@ -9,6 +9,7 @@ import { reclassificarCliente, removerCliente } from '../../services/api'
  */
 const props = defineProps({
   clientes: { type: Array, default: () => [] },
+  somenteLeitura: Boolean,
   carregando: { type: Boolean, default: false },
 })
 const emit = defineEmits(['alterado'])
@@ -102,7 +103,7 @@ async function remover(cliente) {
   <section class="rounded-2xl border border-white/10 bg-ink-900/60">
     <header class="flex flex-col gap-3 border-b border-white/10 p-5 sm:flex-row sm:items-center sm:justify-between">
       <div>
-        <h3 class="text-sm font-semibold text-white">Carteira de clientes</h3>
+        <h3 class="text-sm font-semibold text-white">{{ somenteLeitura ? 'Clientes' : 'Carteira de clientes' }}</h3>
         <p class="mt-0.5 text-xs text-mist-500">
           {{ visiveis.length }} de {{ clientes.length }} clientes
         </p>
@@ -151,16 +152,16 @@ async function remover(cliente) {
             </th>
             <th class="px-5 py-3">Consultor</th>
             <th class="px-5 py-3 text-right">Contratos</th>
-            <th class="px-5 py-3"><span class="sr-only">Ações</span></th>
+            <th v-if="!somenteLeitura" class="px-5 py-3"><span class="sr-only">Ações</span></th>
           </tr>
         </thead>
 
         <tbody class="divide-y divide-white/5">
           <tr v-if="carregando">
-            <td colspan="7" class="px-5 py-10 text-center text-mist-500">Carregando carteira…</td>
+            <td :colspan="somenteLeitura ? 6 : 7" class="px-5 py-10 text-center text-mist-500">Carregando clientes…</td>
           </tr>
           <tr v-else-if="!visiveis.length">
-            <td colspan="7" class="px-5 py-10 text-center text-mist-500">
+            <td :colspan="somenteLeitura ? 6 : 7" class="px-5 py-10 text-center text-mist-500">
               Nenhum cliente encontrado para este filtro.
             </td>
           </tr>
@@ -174,7 +175,9 @@ async function remover(cliente) {
               <td class="px-5 py-3 font-medium text-mist-100">{{ cliente.codigoCti }}</td>
               <td class="px-5 py-3 text-mist-300">{{ cliente.segmento }}</td>
               <td class="px-5 py-3">
+                <span v-if="somenteLeitura" class="text-mist-200">{{ cliente.nivel }}</span>
                 <select
+                  v-else
                   :value="cliente.nivel"
                   :disabled="ocupado === cliente.id"
                   class="rounded-md border px-2 py-1 text-xs font-semibold"
@@ -191,7 +194,7 @@ async function remover(cliente) {
               </td>
               <td class="px-5 py-3 text-mist-300">{{ cliente.consultor ?? '—' }}</td>
               <td class="px-5 py-3 text-right tabular-nums text-mist-300">{{ cliente.contratosAtivos }}</td>
-              <td class="px-5 py-3 text-right">
+              <td v-if="!somenteLeitura" class="px-5 py-3 text-right">
                 <button
                   type="button"
                   class="rounded-md px-2 py-1 text-xs text-mist-400 transition hover:bg-red-500/10 hover:text-red-300"

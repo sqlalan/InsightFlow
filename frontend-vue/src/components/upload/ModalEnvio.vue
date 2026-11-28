@@ -79,8 +79,9 @@ function aoFechar() {
 }
 
 function irParaDashboard() {
+  const lote = upload.resultado?.loteId
   fechar()
-  router.push('/dashboard')
+  router.push({ path: '/dashboard', query: lote ? { lote } : {} })
 }
 
 function formatarDuracao(ms) {
@@ -258,7 +259,7 @@ function formatarDuracao(ms) {
           class="rounded-lg bg-white px-4 py-2.5 text-sm font-semibold text-ink-900 transition hover:bg-mist-100"
           @click="irParaDashboard"
         >
-          Ver dashboard
+          Ver lote no dashboard
         </button>
       </div>
     </div>

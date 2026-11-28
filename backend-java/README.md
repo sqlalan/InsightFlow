@@ -5,34 +5,36 @@ Python de tratamento, grava no PostgreSQL e serve os dados do dashboard.
 
 ## Rodando local
 
-Requisito único: **JDK 21 ou superior**. O Maven não precisa estar instalado —
-o wrapper (`mvnw`) baixa a versão correta na primeira execução.
+Use **JDK 21 ou superior**. Para importar planilhas, instale também as dependências de
+[analytics-python](../analytics-python/README.md). O wrapper `mvnw` baixa o Maven na primeira execução.
 
 ```bash
-# banco em memória (não precisa do Azure)
+# banco H2 em memória
 export AUTH_ADMIN_EMAIL="admin@exemplo.com"
 export AUTH_ADMIN_PASSWORD="<sua senha com pelo menos 8 caracteres>"
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 
-# apontando para o PostgreSQL no Azure
-export DB_URL="jdbc:postgresql://<servidor>.postgres.database.azure.com:5432/<base>?sslmode=require"
-export DB_USERNAME="..."
-export DB_PASSWORD="..."
-./mvnw spring-boot:run
 ```
 
 No Windows (PowerShell/cmd), troque `./mvnw` por `mvnw.cmd`.
 
-### Banco no Azure
+### Banco PostgreSQL no Neon
 
-O banco de produção é o **Azure Database for PostgreSQL (Flexible Server)**. A
-API só precisa das três variáveis acima; nada no código depende do provedor.
+O [Blueprint do Render](../render.yaml) aponta para o banco `bancoInsigth`.
+No Render, preencha `DB_USERNAME` e `DB_PASSWORD` nas variáveis do serviço.
+Para rodar a API localmente com o Neon, configure as mesmas variáveis no terminal e
+execute `./mvnw.cmd spring-boot:run` no PowerShell, sem o perfil `local`.
 
-- `sslmode=require` na URL: o Azure recusa conexão sem SSL.
-- Em **Rede**, liberar no firewall o IP de quem acessa o banco (a máquina de
-  desenvolvimento e o servidor onde a API estiver publicada).
-- As tabelas são criadas pelo Hibernate na primeira execução
-  (`ddl-auto=update`); `database/schema.sql` documenta o mesmo modelo.
+```text
+DB_URL=jdbc:postgresql://<host-pooler>:5432/bancoInsigth?sslmode=require&channelBinding=require
+DB_MIGRATION_URL=jdbc:postgresql://<host-direto>:5432/bancoInsigth?sslmode=require&channelBinding=require
+DB_USERNAME=<usuario>
+DB_PASSWORD=<senha>
+```
+
+O Flyway aplica as [migrações versionadas](src/main/resources/db/migration/)
+pelo endpoint direto ao iniciar a API. O Hibernate valida as tabelas e a API usa
+o pooler nas consultas. Mantenha as credenciais nas variáveis privadas do ambiente.
 
 O `AnaliseService` procura o interpretador Python testando `python3`, `python` e
 `py` nessa ordem — não é preciso configurar nada no caso comum. Para apontar um
@@ -42,7 +44,9 @@ interpretador específico (um virtualenv, por exemplo), use `PYTHON_BIN`.
 
 | Variável | Padrão | Para que serve |
 | -------- | ------ | -------------- |
-| `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` | PostgreSQL local | conexão com o PostgreSQL no Azure |
+| `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` | PostgreSQL local | conexão da API ao PostgreSQL |
+| `DB_MIGRATION_URL` | `DB_URL` | conexão direta para as migrações Flyway |
+| `DB_MIGRATION_USERNAME` / `DB_MIGRATION_PASSWORD` | mesmas da API | credenciais do Flyway, quando forem diferentes |
 | `CORS_ORIGINS` | `http://localhost:5173,http://localhost:4173` | domínios liberados (Vercel em produção) |
 | `PYTHON_BIN` | detectado | forca um interpretador Python especifico |
 | `ANALYTICS_DIR` | `../analytics-python` | pasta do módulo de Ciência de Dados |
@@ -60,7 +64,7 @@ interpretador específico (um virtualenv, por exemplo), use `PYTHON_BIN`.
 | `POST` | `/api/auth/login` | 200 — token, e-mail, nome, perfil e validade / 401 / 403 se pendente ou bloqueada |
 | `GET` | `/api/auth/me` | 200 — e-mail da sessão / 401 |
 | `POST` | `/api/auth/logout` | 204 — revoga o token / 401 |
-| `POST` | `/api/planilhas` | 200 — resumo do processamento e primeiros insights |
+| `POST` | `/api/planilhas` | 200 — resumo do processamento, primeiros insights e `loteId` |
 | `GET` | `/api/clientes?segmento=` | 200 — lista da carteira |
 | `GET` | `/api/clientes/{id}` | 200 / 404 |
 | `POST` | `/api/clientes` | 201 + `Location` / 409 se código repetido |
@@ -70,10 +74,17 @@ interpretador específico (um virtualenv, por exemplo), use `PYTHON_BIN`.
 | `GET` | `/api/indicadores` | 200 — números e séries do dashboard |
 | `GET` | `/api/insights` | 200 — insights com o texto de `gerarResumo()` |
 | `GET` | `/api/telemetria` | 200 — últimos 20 eventos de processamento |
+| `GET` | `/api/dashboard/lotes` | 200 — resumos dos envios concluídos, mais recentes primeiro |
+| `GET` | `/api/dashboard/lotes/{id}` | 200 — clientes, contratos, indicadores, insights e qualidade daquele envio / 404 |
 | `GET` | `/api/usuarios` | 200 — todas as contas, mais recentes primeiro (só `ADMIN`) |
 | `PATCH` | `/api/usuarios/{id}/status` | 200 — `ATIVO` aprova/desbloqueia, `BLOQUEADO` recusa/bloqueia (só `ADMIN`) |
 
 ## Exceções tratadas
+
+O upload aceita os campos opcionais `arquivoOriginal` e `linhasForaDoEnvio`.
+O Vue os envia para identificar o arquivo antes da conversão e informar quantas
+linhas ficaram de fora na revisão. O lote é gravado na mesma transação que a
+importação e conserva os dados daquele envio mesmo após alterações na carteira.
 
 Exceto saúde, cadastro e login, todas as rotas exigem `Authorization: Bearer <token>`.
 O login recebe `{ "email": "...", "password": "...", "remember": false }`.

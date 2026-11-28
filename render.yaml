@@ -22,7 +22,9 @@ services:
       - key: AUTH_ADMIN_PASSWORD
         sync: false
       - key: DB_URL
-        sync: false        # jdbc:postgresql://<servidor>.postgres.database.azure.com:5432/<base>?sslmode=require
+        value: "jdbc:postgresql://ep-long-pond-behruseo-pooler.c-9.us-east-2.aws.neon.tech:5432/bancoInsigth?sslmode=require&channelBinding=require"
+      - key: DB_MIGRATION_URL
+        value: "jdbc:postgresql://ep-long-pond-behruseo.c-9.us-east-2.aws.neon.tech:5432/bancoInsigth?sslmode=require&channelBinding=require"
       - key: DB_USERNAME
         sync: false
       - key: DB_PASSWORD

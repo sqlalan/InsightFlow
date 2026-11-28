@@ -116,7 +116,7 @@ em Python, guarda tudo em banco na nuvem, calcula estatísticas e apresenta os
 insights em um dashboard.
 
 ```
-Planilha  →  Vue 3       →  Spring Boot  →  Python        →  Azure       →  Dashboards
+Planilha  →  Vue 3       →  Spring Boot  →  Python        →  Neon        →  Dashboards
 Excel        (Front-end)    (API Java)      (Ciência de      Database for   (Chart.js)
                                              Dados)          PostgreSQL
 ```
@@ -190,7 +190,7 @@ python analise.py --entrada exemplos/CTI_Insights_modelo_upload_aula.xlsx --said
 cd backend-java
 export AUTH_ADMIN_EMAIL="admin@exemplo.com"
 export AUTH_ADMIN_PASSWORD="<sua senha com pelo menos 8 caracteres>"
-./mvnw spring-boot:run -Dspring-boot.run.profiles=local   # H2 em memória, sem precisar do Azure
+./mvnw spring-boot:run -Dspring-boot.run.profiles=local   # H2 em memória
 ```
 
 No Windows (PowerShell/cmd), use `mvnw.cmd` no lugar de `./mvnw`. Não é preciso
@@ -258,7 +258,7 @@ precisam andar juntos: `EQUIVALENTES` em `PlanilhaService.java` e `equivalentes`
 | **Desenvolvimento Back-end** | modelo de classes, CRUD REST completo, 3 exceções customizadas, chamada do Python via `ProcessBuilder`, CORS | `backend-java/` |
 | **Ciência de Dados** | padronização da planilha, estatística descritiva, testes de hipótese, correlação, 6 gráficos, lista de insights | `analytics-python/` |
 | **Automação Industrial** | integração entre sistemas, dashboards como painel de monitoramento, histórico de processamento | `backend-java/` (`TelemetriaService`), `frontend-vue/` (Relatórios) |
-| **Computação em Nuvem** | publicação em Vercel + Render + Azure Database for PostgreSQL, variáveis de ambiente, HTTPS, monitoramento | `render.yaml`, `frontend-vue/vercel.json`, `backend-java/Dockerfile` |
+| **Computação em Nuvem** | publicação em Vercel + Render + PostgreSQL no Neon, variáveis de ambiente, HTTPS, monitoramento | `render.yaml`, `frontend-vue/vercel.json`, `backend-java/Dockerfile` |
 | **Relações Humanas e Cidadania** | divisão de tarefas, confidencialidade dos dados da CTI, reflexão sobre LGPD | seção [Confidencialidade](#confidencialidade) |
 
 ---
@@ -294,7 +294,7 @@ precisam andar juntos: `EQUIVALENTES` em `PlanilhaService.java` e `equivalentes`
 | ------ | ------- | ----- |
 | Front-end | Vercel | gratuito |
 | API + Python | Render (Docker) | gratuito |
-| Banco | Azure Database for PostgreSQL (Flexible Server) | conta Azure for Students / gratuita |
+| Banco | PostgreSQL no Neon (`bancoInsigth`) | configuração em [backend-java](backend-java/README.md#banco-postgresql-no-neon) |
 
 Java e Python ficam no **mesmo container** porque o `ProcessBuilder` só enxerga
 um processo local. Nenhuma credencial está no repositório: tudo vem de variável
