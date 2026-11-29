@@ -17,9 +17,10 @@ Os valores de banco e as chaves ficam nas configurações dos serviços.
    `ETL_BASE_URL` com a URL HTTPS do FastAPI sem barra final, `ETL_API_KEY`
    com a mesma chave do FastAPI e `CORS_ORIGINS` com a origem exata da Vercel.
    O Flyway aplica as migrações ao inicializar o Spring Boot.
-3. **Vercel.** Raiz `frontend-vue`. A variável `VITE_API_URL` precisa apontar
-   para a URL HTTPS do Spring Boot sem `/api` no fim. Confira a rota `/login`
-   e o funcionamento do dashboard com uma conta autorizada.
+3. **Vercel.** Raiz `frontend-vue`. O build usa a API em
+   `https://insightflow-zq55.onrender.com` por padrão. Ao usar outro backend,
+   defina `VITE_API_URL` com a URL HTTPS do Spring Boot sem `/api` no fim.
+   Confira a rota `/login` e o dashboard com uma conta autorizada.
 
 ## Roteiro da aula no Azure
 
