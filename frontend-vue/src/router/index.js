@@ -17,6 +17,12 @@ const routes = [
     meta: { title: 'Entrar — InsightFlow CTI' },
   },
   {
+    path: '/demo',
+    name: 'demo',
+    component: () => import('../views/DemoView.vue'),
+    meta: { title: 'Demonstração — InsightFlow CTI' },
+  },
+  {
     path: '/cadastro',
     name: 'cadastro',
     component: () => import('../views/CadastroView.vue'),
