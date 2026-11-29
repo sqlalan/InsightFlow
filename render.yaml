@@ -1,0 +1,64 @@
+# ---------------------------------------------------------------------------
+# Blueprint do Render - Spring Boot e FastAPI do InsightFlow CTI.
+#
+# As variaveis marcadas com sync:false sao preenchidas no painel do Render:
+# nao existe credencial neste arquivo.
+# ---------------------------------------------------------------------------
+services:
+  - type: web
+    name: insightflow-analytics
+    runtime: python
+    plan: free
+    region: oregon
+    rootDir: analytics-python
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn api:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /saude
+    envVars:
+      - key: ETL_API_KEY
+        generateValue: true
+      - key: DB_HOST
+        sync: false
+      - key: DB_NAME
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_SSLMODE
+        value: require
+
+  - type: web
+    name: InsightFlow
+    runtime: docker
+    plan: free
+    region: oregon
+    rootDir: backend-java
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: AUTH_ADMIN_EMAIL
+        sync: false
+      - key: AUTH_ADMIN_PASSWORD
+        sync: false
+      - key: DB_URL
+        sync: false
+      - key: DB_MIGRATION_URL
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false        # https://<projeto>.vercel.app
+      - key: ETL_BASE_URL
+        fromService:
+          type: web
+          name: insightflow-analytics
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: ETL_API_KEY
+        fromService:
+          type: web
+          name: insightflow-analytics
+          envVarKey: ETL_API_KEY

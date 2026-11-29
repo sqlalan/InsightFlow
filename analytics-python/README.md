@@ -32,8 +32,10 @@ python -m unittest discover tests            # testes (nao precisam de banco)
 | POST   | `/testar` | voce, pelo `/docs`          | so limpa e calcula (`amostras/clientes.json`) | nao    |
 | GET    | `/lotes`  | voce, pelo `/docs`          | lista os lotes gravados                       | nao    |
 
-Com `ETL_API_KEY` preenchida, o `/etl` exige o cabecalho `X-ETL-Key` com o mesmo
-valor (no Spring: `ETL_KEY`). Chave errada = 401.
+Quando `ETL_API_KEY` estiver configurada, `/etl` e `/lotes` exigem o
+cabeçalho `X-ETL-Key`. No Render a chave é obrigatória.
+
+Configure no Spring a mesma chave em `ETL_KEY` ou `ETL_API_KEY`. Chave errada = 401.
 
 ## Arquivos
 
@@ -60,7 +62,7 @@ valor (no Spring: `ETL_KEY`). Chave errada = 401.
 | `insight`              | as frases da carteira atual (tela de Relatorios) |
 | `estatistica_lote`     | o JSON do dashboard: resumo, porSegmento, porNivel, porConsultor, porServico, porMes, topClientes, testes e insights |
 
-As tabelas sao criadas pelo Spring (Hibernate) na primeira vez que ele liga.
+O Spring aplica as migrações do Flyway ao iniciar e prepara as tabelas para o ETL.
 
 Com a planilha modelo da aula: 32 clientes, 4 consultores, 6 servicos e 61
 contratos; media R$ 2.261.250,00 e mediana R$ 1.470.000,00.

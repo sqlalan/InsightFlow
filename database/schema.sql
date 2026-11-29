@@ -1,22 +1,14 @@
 -- ---------------------------------------------------------------------------
 -- InsightFlow CTI - esquema do banco (PostgreSQL / Azure Database for PostgreSQL)
 --
--- O Hibernate cria as tabelas sozinho (spring.jpa.hibernate.ddl-auto=update),
--- mas este arquivo e a documentacao oficial do modelo: e o que a banca le para
--- entender o desenho e o que permite recriar o banco do zero em outro provedor.
+-- Referencia do modelo e instalacao manual em um banco vazio.
+-- Em um banco existente, o Spring Boot aplica as migracoes do Flyway em
+-- backend-java/src/main/resources/db/migration.
 --
 -- Execucao:  psql "$DB_URL" -f schema.sql
 -- ---------------------------------------------------------------------------
 
-DROP TABLE IF EXISTS estatistica_lote CASCADE;
-DROP TABLE IF EXISTS usuario CASCADE;
-DROP TABLE IF EXISTS telemetria CASCADE;
-DROP TABLE IF EXISTS insight CASCADE;
-DROP TABLE IF EXISTS contrato CASCADE;
-DROP TABLE IF EXISTS cliente CASCADE;
-DROP TABLE IF EXISTS servico CASCADE;
-DROP TABLE IF EXISTS consultor CASCADE;
-DROP TABLE IF EXISTS upload_lote CASCADE;
+BEGIN;
 
 -- ---------------------------------------------------------------------------
 -- Upload_lote: cada planilha enviada. Quem grava e o Python (banco.py):
@@ -162,6 +154,8 @@ CREATE INDEX idx_contrato_data       ON contrato (data_inicio);
 CREATE INDEX idx_insight_gerado_em   ON insight (gerado_em DESC);
 CREATE INDEX idx_insight_contrato    ON insight (contrato_id);
 CREATE INDEX idx_telemetria_momento  ON telemetria (timestamp DESC);
+
+COMMIT;
 
 -- ---------------------------------------------------------------------------
 -- Consultas de referencia (as mesmas que a API expoe em /api/indicadores)

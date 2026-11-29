@@ -31,8 +31,8 @@ API só precisa das três variáveis acima; nada no código depende do provedor.
 - `sslmode=require` na URL: o Azure recusa conexão sem SSL.
 - Em **Rede**, liberar no firewall o IP de quem acessa o banco (a máquina de
   desenvolvimento e o servidor onde a API estiver publicada).
-- As tabelas são criadas pelo Hibernate na primeira execução
-  (`ddl-auto=update`); `database/schema.sql` documenta o mesmo modelo.
+- O Flyway cria ou atualiza as tabelas do PostgreSQL na inicialização, e o
+  Hibernate valida o esquema. `database/schema.sql` documenta o modelo.
 
 O upload depende do serviço Python (`analytics-python`, FastAPI) ligado em
 `ETL_URL`: o `PythonEtlService` faz `POST /etl` com as linhas validadas e o

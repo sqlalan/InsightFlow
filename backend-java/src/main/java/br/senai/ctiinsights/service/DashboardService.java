@@ -60,8 +60,8 @@ public class DashboardService {
     public DashboardResponse obter(Long loteId) {
         UploadLote lote = (loteId != null)
                 ? lotes.findById(loteId).orElseThrow(() -> new RecursoNaoEncontradoException("Lote", loteId))
-                : lotes.findTopByStatusOrderByIdDesc("PROCESSADO")
-                        .or(lotes::findTopByOrderByIdDesc)
+                : lotes.findTopByStatusOrderByEnviadoEmDescIdDesc("PROCESSADO")
+                        .or(lotes::findTopByOrderByEnviadoEmDescIdDesc)
                         .orElseThrow(() -> new RecursoNaoEncontradoException(
                                 "Nenhuma planilha foi processada ainda. Envie uma planilha para ver os gráficos."));
 
@@ -74,7 +74,7 @@ public class DashboardService {
     /** GET /api/dashboard/lotes: os 20 ultimos envios, do mais novo para o mais antigo. */
     @Transactional(readOnly = true)
     public List<LoteResponse> listarLotes() {
-        return lotes.findTop20ByOrderByIdDesc().stream().map(LoteResponse::de).toList();
+        return lotes.findTop20ByOrderByEnviadoEmDescIdDesc().stream().map(LoteResponse::de).toList();
     }
 
     /** O banco guarda o JSON como texto; aqui ele vira JSON de verdade para o Vue. */
