@@ -1,4 +1,27 @@
-# Deploy do InsightFlow CTI — Azure + Vercel
+# Deploy do InsightFlow CTI
+
+## Ambiente Render + Neon + Vercel
+
+O [Blueprint](../render.yaml) descreve os dois serviços do Render. Em serviços
+existentes, configure as variáveis no painel e aplique os deploys na ordem abaixo.
+Os valores de banco e as chaves ficam nas configurações dos serviços.
+
+1. **FastAPI.** Raiz `analytics-python`, build `pip install -r requirements.txt`,
+   start `uvicorn api:app --host 0.0.0.0 --port $PORT` e saúde em `/saude`.
+   Configure `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSLMODE=require`
+   e `ETL_API_KEY`. Use o mesmo PostgreSQL do Spring.
+2. **Spring Boot.** Raiz `backend-java`, Dockerfile `./Dockerfile`, contexto `.`
+   e saúde em `/api/health`. Use `DB_URL` para a URL JDBC do pooler do Neon e
+   `DB_MIGRATION_URL` para a conexão direta. Informe `DB_USERNAME`,
+   `DB_PASSWORD`, `AUTH_ADMIN_EMAIL` e `AUTH_ADMIN_PASSWORD`. Configure
+   `ETL_BASE_URL` com a URL HTTPS do FastAPI sem barra final, `ETL_API_KEY`
+   com a mesma chave do FastAPI e `CORS_ORIGINS` com a origem exata da Vercel.
+   O Flyway aplica as migrações ao inicializar o Spring Boot.
+3. **Vercel.** Raiz `frontend-vue`. A variável `VITE_API_URL` precisa apontar
+   para a URL HTTPS do Spring Boot sem `/api` no fim. Confira a rota `/login`
+   e o funcionamento do dashboard com uma conta autorizada.
+
+## Roteiro da aula no Azure
 
 Roteiro da aula "Deploy na prática" adaptado a este repositório. Siga na ordem e
 marque cada passo. Onde o InsightFlow é diferente do slide, o texto avisa com **⚠**.
@@ -47,7 +70,7 @@ Os recursos já foram criados antes, então confira se está assim:
 - [ ] Bancos de dados → um banco chamado `ctiinsights`.
 - [ ] Anote o host: `<servidor>.postgres.database.azure.com`.
 
-As tabelas são criadas pelo Java (Hibernate) na primeira vez que ele liga. O
+O Java aplica as migrações do Flyway ao iniciar. O
 Python grava nelas depois, então **ligue o Java antes do primeiro upload**.
 
 ## Passo 2 · Python (Aplicativo Web)

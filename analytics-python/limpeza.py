@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from pathlib import Path
+from typing import BinaryIO
 
 import pandas as pd
 
@@ -214,9 +216,9 @@ def de_linhas(linhas: list[dict]) -> pd.DataFrame:
     return _padronizar_colunas(bruto)
 
 
-def carregar(caminho: str) -> pd.DataFrame:
+def carregar(caminho: str | Path | BinaryIO, *, engine: str | None = None) -> pd.DataFrame:
     """Modo de estudo (linha de comando): le a planilha direto do disco."""
-    return _padronizar_colunas(pd.read_excel(caminho, dtype=object))
+    return _padronizar_colunas(pd.read_excel(caminho, dtype=object, engine=engine))
 
 
 def _texto_opcional(valor: object) -> str | None:
