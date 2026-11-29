@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.test.context.ActiveProfiles;
 
 /**
  * Relacionamentos da aula de Model, lidos de volta do banco nos dois sentidos:
@@ -15,6 +16,7 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
  * Contrato 1:N Insight.
  */
 @DataJpaTest
+@ActiveProfiles("local")
 class RelacionamentosTest {
 
     @Autowired EntityManager em;

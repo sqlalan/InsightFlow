@@ -9,11 +9,11 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface UploadLoteRepository extends JpaRepository<UploadLote, Long> {
 
     /** O lote mais novo com este status (ex.: o ultimo PROCESSADO). */
-    Optional<UploadLote> findTopByStatusOrderByIdDesc(String status);
+    Optional<UploadLote> findTopByStatusOrderByEnviadoEmDescIdDesc(String status);
 
     /** O lote mais novo, qualquer que seja o status. */
-    Optional<UploadLote> findTopByOrderByIdDesc();
+    Optional<UploadLote> findTopByOrderByEnviadoEmDescIdDesc();
 
     /** Os 20 ultimos envios, para a caixa de escolha do dashboard. */
-    List<UploadLote> findTop20ByOrderByIdDesc();
+    List<UploadLote> findTop20ByOrderByEnviadoEmDescIdDesc();
 }
