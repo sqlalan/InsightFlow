@@ -270,6 +270,13 @@ const highlights = [
           </button>
         </form>
 
+        <RouterLink
+          to="/demo"
+          class="mt-6 block rounded-xl border border-white/10 px-4 py-3 text-center text-sm font-medium text-flow-300 transition hover:border-flow-400/40 hover:text-flow-200"
+        >
+          Explorar demonstração sem senha
+        </RouterLink>
+
         <p class="mt-8 text-center text-sm text-mist-400">
           Ainda não tem acesso?
           <RouterLink to="/cadastro" class="font-medium text-flow-300 transition hover:text-flow-200">
