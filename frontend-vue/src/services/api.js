@@ -1,18 +1,14 @@
 import axios from 'axios'
 import { getSession, saveSession, clearSession } from './session'
 
-/**
- * Cliente HTTP único do projeto.
- *
- * A URL da API vem de VITE_API_URL: em desenvolvimento aponta para o Spring Boot
- * local, em produção para o serviço publicado na Azure. Nada de domínio fixo no
- * código — é o mesmo motivo pelo qual o CORS do Back-end lê a origem de variável
- * de ambiente.
- */
+// VITE_API_URL permite apontar o frontend para outro ambiente.
+const urlPadrao = import.meta.env.DEV
+  ? 'http://localhost:8080'
+  : 'https://insightflow-zq55.onrender.com'
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL ?? 'http://localhost:8080',
-  // O envio espera o Python tratar e gravar o lote. No plano grátis da Azure o
-  // servidor "dorme" e o primeiro pedido demora mais.
+  baseURL: import.meta.env.VITE_API_URL?.trim() || urlPadrao,
+  // O envio espera o Python tratar e gravar o lote.
   timeout: 300_000,
 })
 
