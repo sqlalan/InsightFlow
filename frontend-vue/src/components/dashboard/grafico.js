@@ -1,31 +1,5 @@
-import {
-  ArcElement,
-  BarElement,
-  CategoryScale,
-  Chart,
-  Filler,
-  Legend,
-  LineElement,
-  LinearScale,
-  PointElement,
-  Tooltip,
-} from 'chart.js'
-
-/**
- * Registro único dos módulos do Chart.js usados no projeto. Importar só o que é
- * desenhado mantém o bundle menor do que puxar `chart.js/auto`.
- */
-Chart.register(
-  ArcElement,
-  BarElement,
-  CategoryScale,
-  Filler,
-  Legend,
-  LineElement,
-  LinearScale,
-  PointElement,
-  Tooltip,
-)
+// grafico.js — só o visual dos gráficos (cores, eixos, tooltip).
+// Quem liga o Chart.js é o BaseChart.vue, como na aula de Dashboard.
 
 /** Mesmos tons do tema (`@theme` do Tailwind), para gráfico e interface combinarem. */
 export const CORES = [
