@@ -142,6 +142,22 @@ class UploadValidadasTest {
     }
 
     @Test
+    void paginaDeErroDaHospedagemViraUmaFraseCurta() throws Exception {
+        // O que o Render devolve quando o Python esta fora do ar: HTML, nao JSON.
+        statusResposta = 502;
+        corpoResposta = """
+            <!DOCTYPE html><html><head><title>502</title></head>
+            <body><h1>Bad Gateway</h1><div>This service is currently unavailable.</div></body></html>
+            """;
+
+        mvc.perform(post("/api/uploads/validadas").header("Authorization", login())
+                        .contentType(MediaType.APPLICATION_JSON).content(LOTE))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.mensagem").value("O serviço Python não conseguiu processar o envio (HTTP 502). "
+                        + "Se ele estiver ligando, tente novamente em alguns minutos."));
+    }
+
+    @Test
     void linhaInvalidaNemChegaAoPython() throws Exception {
         String loteRuim = LOTE.replace("\"faturamentoAnual\": 420000", "\"faturamentoAnual\": -10");
 
