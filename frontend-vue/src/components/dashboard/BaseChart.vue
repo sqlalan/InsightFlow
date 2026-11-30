@@ -2,8 +2,10 @@
 // BaseChart.vue — desenha UM gráfico com Chart.js (aula de Dashboard).
 // O dashboard usa este componente 5 vezes, trocando só o tipo, os nomes e os números.
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Chart } from 'chart.js' // a biblioteca que desenha no <canvas>
-import { CORES, escalasPadrao, opcoesBase } from './grafico' // grafico.js liga os tipos de gráfico e guarda o tema
+import { Chart, registerables } from 'chart.js' // Chart.js: a biblioteca que desenha gráficos no <canvas>
+import { CORES, escalasPadrao, opcoesBase } from './grafico' // grafico.js guarda as cores e o visual dos gráficos
+
+Chart.register(...registerables) // liga todos os tipos de gráfico (barra, linha, rosca...)
 
 const props = defineProps({
   tipo: { type: String, default: 'bar' }, // 'bar' | 'line' | 'doughnut'
