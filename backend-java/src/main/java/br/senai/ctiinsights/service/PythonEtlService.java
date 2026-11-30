@@ -65,8 +65,7 @@ public class PythonEtlService {
             HttpResponse<String> resposta = http.send(requisicao.build(),
                     HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             if (resposta.statusCode() != 200) {
-                throw new AnaliseException("O serviço Python respondeu " + resposta.statusCode()
-                        + ": " + motivo(resposta.body()));
+                throw new AnaliseException(mensagemDeErro(resposta.statusCode(), resposta.body()));
             }
             return json.readValue(resposta.body(), ResultadoEtl.class);
         } catch (IOException e) {
@@ -78,14 +77,25 @@ public class PythonEtlService {
         }
     }
 
-    /** O FastAPI devolve o erro como {"detail": "..."}; sem esse campo, mostra o corpo inteiro. */
-    private String motivo(String corpo) {
+    /**
+     * O erro que aparece na tela.
+     *
+     * Quando o erro vem do FastAPI, ele chega em JSON: {"detail": "..."}. Quando o
+     * Python nem chegou a responder (desligado, ligando ou sem memoria), quem responde
+     * e a hospedagem, com uma pagina HTML enorme (ex.: "502 Bad Gateway" do Render).
+     * Essa pagina nao serve para quem esta usando o sistema: no lugar dela vai uma frase curta.
+     */
+    private String mensagemDeErro(int status, String corpo) {
         try {
             JsonNode detalhe = json.readTree(corpo).path("detail");
-            return detalhe.isTextual() ? detalhe.asText() : corpo;
+            if (detalhe.isTextual()) {
+                return "O serviço Python respondeu " + status + ": " + detalhe.asText();
+            }
         } catch (IOException e) {
-            return corpo;
+            // nao e JSON: cai na frase curta abaixo
         }
+        return "O serviço Python não conseguiu processar o envio (HTTP " + status + "). "
+                + "Se ele estiver ligando, tente novamente em alguns minutos.";
     }
 
     /** Resposta do POST /etl: {"ok": true, "loteId": 1, "clientes": 32, ...}. */
