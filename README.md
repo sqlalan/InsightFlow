@@ -116,9 +116,9 @@ em Python, guarda tudo em banco na nuvem, calcula estatísticas e apresenta os
 insights em um dashboard.
 
 ```
-Planilha  →  Vue 3       →  Spring Boot  →  Python        →  Azure       →  Dashboards
-Excel        (Front-end)    (API Java)      (Ciência de      Database for   (Chart.js)
-                                             Dados)          PostgreSQL
+Planilha  →  Vue 3       →  Spring Boot  →  Python        →  PostgreSQL  →  Dashboards
+Excel        (Front-end)    (API Java)      (Ciência de      (Neon)         (Chart.js)
+             na Vercel      no Render       Dados, Render)
 ```
 
 ## Hipóteses do projeto
@@ -154,8 +154,9 @@ InsightFlow/
 ├── backend-java/       [Spring Boot 3 + JPA]
 │   ├── src/main/java/br/senai/ctiinsights/
 │   │   ├── controller/  services/  repository/  domain/  dto/  exception/  config/
+│   ├── src/main/resources/db/migration/   migrações do Flyway (V1 a V4)
 │   ├── src/test/java/   testes da validação da planilha e das faixas
-│   ├── Dockerfile
+│   ├── Dockerfile       imagem publicada no Render
 │   └── pom.xml
 ├── analytics-python/   [Python + FastAPI + Pandas + SciPy + SQLAlchemy]
 │   ├── api.py          rotas /saude, /etl, /testar e /lotes (FastAPI)
@@ -172,6 +173,7 @@ InsightFlow/
 ├── docs/
 │   ├── diagrama/       diagrama-classes.png
 │   └── prototipos/     telas do sistema em .png
+├── render.yaml        os dois serviços do Render (API Java e Python)
 └── testes/            testar_tudo.py: confere Java, Python e banco publicados
 ```
 
@@ -225,8 +227,10 @@ No Windows (PowerShell/cmd), use `mvnw.cmd` no lugar de `./mvnw`. Não é precis
 instalar Maven: o wrapper baixa a versão certa na primeira execução — só o
 **JDK 21+** precisa estar instalado.
 
-A API chama o Python em `ETL_URL` (padrão `http://localhost:8000/etl`). Se o
-`ETL_API_KEY` do Python estiver preenchido, defina `ETL_KEY` com o mesmo valor.
+A API chama o Python em `ETL_URL` (padrão `http://localhost:8000/etl`); no Render
+usa-se `ETL_BASE_URL`, o endereço do serviço sem `/etl`. Se o `ETL_API_KEY` do
+Python estiver preenchido, defina `ETL_API_KEY` (ou `ETL_KEY`) com o mesmo valor
+na API.
 Sem o Python ligado, o envio responde "Não foi possível falar com o serviço Python".
 
 ### 3. Front-end
@@ -287,7 +291,7 @@ O `limpeza.py` também os conhece (`equivalentes`) para o modo de estudo, que l�
 | **Desenvolvimento Back-end** | modelo de classes, CRUD REST completo, 3 exceções customizadas, chamada do Python por HTTP (`PythonEtlService` → FastAPI), CORS | `backend-java/` |
 | **Ciência de Dados** | padronização da planilha, estatística descritiva, testes de hipótese, correlação, 6 gráficos, lista de insights | `analytics-python/` |
 | **Automação Industrial** | integração entre sistemas, dashboards como painel de monitoramento, histórico de processamento | `backend-java/` (`TelemetriaService`), `frontend-vue/` (Relatórios) |
-| **Computação em Nuvem** | publicação em Vercel + Azure App Service (Java e Python) + Azure Database for PostgreSQL, GitHub Actions, variáveis de ambiente, HTTPS, health check | `docs/DEPLOY.md`, `testes/testar_tudo.py`, `frontend-vue/vercel.json`, `backend-java/Dockerfile` |
+| **Computação em Nuvem** | publicação em Vercel (Vue) + Render (Spring Boot em Docker e FastAPI) + Neon (PostgreSQL), deploy automático a cada merge na `main`, migrações Flyway, variáveis de ambiente, HTTPS, health check | `render.yaml`, `docs/DEPLOY.md`, `testes/testar_tudo.py`, `frontend-vue/vercel.json`, `backend-java/Dockerfile` |
 | **Relações Humanas e Cidadania** | divisão de tarefas, confidencialidade dos dados da CTI, reflexão sobre LGPD | seção [Confidencialidade](#confidencialidade) |
 
 ---
@@ -319,20 +323,26 @@ O `limpeza.py` também os conhece (`equivalentes`) para o modo de estudo, que l�
 
 ## Publicação
 
-| Camada | Serviço | Plano |
-| ------ | ------- | ----- |
-| Front-end | Vercel | Hobby (gratuito) |
-| API Java | Azure App Service (Java 21, Linux) | Gratuito F1 |
-| Python (FastAPI) | Azure App Service (Python 3.12, Linux) | Gratuito F1 |
-| Banco | Azure Database for PostgreSQL (Flexible Server) | conta Azure for Students |
+| Camada | Serviço | Plano | Endereço |
+| ------ | ------- | ----- | -------- |
+| Front-end (Vue) | Vercel | Hobby (gratuito) | https://insightflow-cti.vercel.app |
+| API Java (Spring Boot) | Render, imagem Docker (`backend-java/Dockerfile`) | Free | https://insightflow-zq55.onrender.com |
+| Python (FastAPI) | Render, runtime Python | Free | — (só a API Java chama) |
+| Banco (PostgreSQL) | Neon | Free | — |
 
-Java e Python são dois Aplicativos Web separados, ligados por HTTP (`ETL_URL`).
-O GitHub Actions faz o build e publica cada um a cada push na `main`. Nenhuma
-credencial está no repositório: tudo vem de variável de ambiente cadastrada em
-cada serviço (os modelos estão nos `.env.example`).
+Java e Python são dois serviços separados no Render, descritos no
+[`render.yaml`](render.yaml) e ligados por HTTP: a API chama o `POST /etl` do
+Python com a chave `ETL_API_KEY`. A Vercel e o Render publicam sozinhos a cada
+merge na `main`; não há GitHub Actions. Ao iniciar, o Spring aplica as migrações
+do Flyway no Neon. Nenhuma credencial está no repositório: tudo vem de variável
+de ambiente cadastrada em cada serviço (os modelos estão nos `.env.example`).
 
-O passo a passo, adaptado às pastas deste repositório, está em
-[docs/DEPLOY.md](docs/DEPLOY.md). Depois de publicar, confira tudo com
+No plano gratuito do Render, um serviço sem acesso por 15 minutos é desligado.
+O primeiro acesso depois disso demora até cerca de 2 minutos.
+
+O passo a passo está em [docs/DEPLOY.md](docs/DEPLOY.md), na seção
+"Ambiente Render + Neon + Vercel"; a seção da Azure é o roteiro da aula, que não
+foi usado na publicação final. Depois de publicar, confira tudo com
 `python testes/testar_tudo.py --back <url-java> --python <url-python>`.
 
 ## Confidencialidade
@@ -346,8 +356,9 @@ fictícios — é o único `.xlsx` liberado no `.gitignore`.
 
 - Consultores pedem conta em `/cadastro` e o administrador (definido por
   ambiente) aprova ou bloqueia em `/usuarios`. As sessões ficam em memória e são
-  invalidadas ao reiniciar a API. Recuperação de senha, SSO e autenticação em
-  dois fatores ainda não estão implementados.
+  invalidadas ao reiniciar a API, o que no Render gratuito acontece depois de
+  15 minutos sem uso: é preciso entrar de novo. Recuperação de senha, SSO e
+  autenticação em dois fatores ainda não estão implementados.
 - Links de "Esqueci minha senha", termos e privacidade apontam para `#`.
 
 O roteiro completo para Windows, com exemplos de chamadas e explicação das
