@@ -1,7 +1,6 @@
 # docs — Telas e diagrama
 
-Imagens usadas nas entregas das sprints. O código fica nas pastas de cada
-módulo; aqui ficam apenas as evidências visuais.
+O [Relatório Reche](RELATORIO_RECHE.md) reúne a arquitetura e os resultados da revisão. O diagrama e as imagens abaixo registram as entregas das sprints.
 
 ## Diagrama (`diagrama/`)
 

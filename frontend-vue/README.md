@@ -1,118 +1,38 @@
-# frontend-vue — Interface
+# Frontend Vue
 
-Front-end do InsightFlow CTI.
-**Vue 3** (`<script setup>`) + **Vite** + **Tailwind CSS 4** + **Vue Router 4** +
-**Pinia** + **Chart.js** (via `vue-chartjs`) + **axios** + **xlsx** (SheetJS).
+O Vue 3 apresenta o portal, a revisão de planilhas e o painel comercial. O Vue Router protege as telas internas, o Pinia mantém o estado da sessão e do upload, o SheetJS lê as planilhas e o Chart.js desenha os gráficos. O cliente Axios em [`src/services/api.js`](src/services/api.js) envia o token Bearer ao Spring Boot e traduz os erros da API.
 
-O `xlsx` é instalado do endereço oficial da SheetJS (`cdn.sheetjs.com`), não do
-registro do npm: lá a última versão é a 0.18.5, com duas falhas de segurança
-conhecidas, e as correções só são publicadas pelo próprio fabricante.
+## Configuração e execução
 
-## Rodando
+Use Node.js 22.12 ou superior da linha 22, ou uma versão mais recente compatível com o Vite. A partir desta pasta, em PowerShell:
 
-```bash
-npm install
-cp .env.example .env.development   # aponta VITE_API_URL para a API local
-npm run dev      # desenvolvimento
-npm run build    # build de produção em dist/
-npm run preview  # serve o build
+```powershell
+npm.cmd ci
+Copy-Item .env.example .env.development
+npm.cmd run dev
 ```
 
-`VITE_API_URL` define o endereço da API. Sem ele, o padrão é
-`http://localhost:8080`. Em produção, aponta para o serviço do Render.
+`VITE_API_URL` aponta para a origem do Spring Boot, sem `/api` no final. O padrão é `http://localhost:8080`. Abra [o Vue local](http://localhost:5173) e entre com uma conta ativa da API. No perfil local, use a porta 5173 para desenvolvimento ou 4173 para preview. Para liberar outra origem nesse perfil, sobrescreva a propriedade `cors.allowed-origins` no Spring. Na Vercel, configure a variável antes do build. [Configuração da Vercel](vercel.json).
 
-## Rotas
+## Telas e fluxo de dados
 
-| Rota         | Tela                              | Status |
-| ------------ | --------------------------------- | ------ |
-| `/`          | Landing page                      | concluída |
-| `/login`     | Autenticação                      | UI concluída, API pendente |
-| `/upload`    | Envio da planilha Excel           | concluída |
-| `/dashboard` | Indicadores, gráficos e carteira  | concluída |
-| `/relatorios`| Histórico, insights e exportação CSV | concluída |
-| `*`          | Redireciona para `/`              | — |
+| Rota | Comportamento |
+| --- | --- |
+| `/`, `/login`, `/cadastro` | Apresentação, login na API e solicitação de conta. |
+| `/upload` | Lê XLSX, XLS ou CSV, exibe a prévia e permite revisar as linhas. Valida as selecionadas em `POST /api/clientes/validar` e gera um XLSX para enviar ao Spring. |
+| `/dashboard` | Consulta a carteira atual ou um lote histórico. A edição fica na carteira atual. |
+| `/relatorios` | Mostra qualidade, histórico ou contratos do lote e exporta CSV. |
+| `/usuarios` | Administradores aprovam ou bloqueiam contas. |
 
-As telas do painel são carregadas sob demanda: a landing não paga o custo
-do Chart.js no bundle inicial.
+Dashboard e Relatórios usam o parâmetro `?lote=<id>` para compartilhar a seleção. A carteira atual pode exibir dados simulados sinalizados quando as consultas falham. A navegação interna exige sessão.
 
-## Componentes
+## Build e roteiro manual
 
-```
-src/
-├── services/api.js            axios + tradução dos erros da API
-├── stores/uploadStore.js      Pinia: leitura da planilha, prévia e envio
-├── views/
-│   ├── HomeView.vue           landing
-│   ├── LoginView.vue          login (lazy)
-│   ├── UploadView.vue         envio + prévia dos dados (lazy)
-│   ├── DashboardView.vue      cartões, gráficos, tabela e insights (lazy)
-│   └── RelatoriosView.vue     histórico de processamento, insights e CSV (lazy)
-└── components/
-    ├── BrandLogo.vue
-    ├── layout/                AppHeader, AppFooter, PainelNav
-    ├── home/                  seções da landing
-    ├── upload/
-    │   ├── UploadPlanilha.vue      drag-and-drop e seleção do arquivo
-    │   └── ModalEnvio.vue          confirmação, progresso e resumo do envio
-    └── dashboard/
-        ├── grafico.js         registro do Chart.js + paleta e escalas do tema
-        ├── PainelGrafico.vue  moldura comum (título, estado vazio, altura)
-        ├── CardIndicador.vue  cartão reaproveitado na linha de indicadores
-        ├── GraficoSegmento.vue     barras — clientes por segmento
-        ├── GraficoNivel.vue        rosca — distribuição A/B/C
-        ├── GraficoFaturamento.vue  barras horizontais — faixa de faturamento
-        ├── GraficoEvolucao.vue     linha — contratações por mês
-        ├── TabelaClientes.vue      busca, filtro, ordenação, PATCH e DELETE
-        └── ListaInsights.vue       insights em texto
+```powershell
+npm.cmd run build
+npm.cmd run preview
 ```
 
-## Estado e props
+O `package.json` oferece build e preview, sem script de testes automatizados. Em ambientes Windows que retornarem `spawn EPERM` ao carregar a configuração, o comando `npm.cmd run build -- --configLoader native` concluiu a compilação desta revisão.
 
-A tela de upload guarda o estado no **Pinia** (`stores/uploadStore.js`): arquivo,
-prévia, avisos e resultado do envio ficam na store e são lidos pela view, pelo
-componente de envio e pelo diálogo. Nas demais telas, os componentes recebem
-dados por **props** e devolvem eventos por **emit** — quem busca da API é a view. `DashboardView` faz as três chamadas em paralelo
-(`Promise.all`) e passa os recortes para cada gráfico; `TabelaClientes` guarda
-apenas o estado da própria tela (busca, filtro, ordenação) com `ref`/`computed`,
-e avisa o pai com `@alterado` depois de alterar um cliente.
-
-## Tratamento de erro
-
-`services/api.js` converte qualquer falha em `ErroDaApi`, com `mensagem` pronta
-para a tela e `detalhes` quando a API os envia (ex.: a lista de colunas que
-faltaram na planilha). Nenhum componente lida com `axios` diretamente.
-
-## Design system
-
-**Não há CSS escrito à mão no projeto.** O `src/style.css` contém apenas o
-`@import "tailwindcss"` e um bloco `@theme` com os tokens; toda a estilização
-acontece em classes utilitárias nos templates.
-
-| Família    | Uso                                     |
-| ---------- | --------------------------------------- |
-| `ink-*`    | fundos e superfícies (base escura)      |
-| `mist-*`   | textos e bordas claras                  |
-| `flow-*`   | acento primário (ciano) — dados e ações |
-| `signal-*` | acento secundário (azul) — gradientes   |
-| `trust-*`  | verde — segurança, validação e status   |
-
-Cada token vira utilitário automaticamente: `bg-ink-950`, `text-flow-300`,
-`border-trust-400/25`, `animate-rise`. Os `@keyframes` ficam dentro do próprio
-`@theme`, junto dos tokens `--animate-*`. A paleta dos gráficos em
-`components/dashboard/grafico.js` repete esses mesmos tons para que gráfico e
-interface combinem.
-
-Se algum padrão de classes começar a se repetir demais, o caminho oficial do
-Tailwind 4 para extraí-lo é a diretiva `@utility` — não voltar a escrever CSS em
-`@layer`.
-
-## Responsividade
-
-Testar em pelo menos duas larguras (exigência do plano de ensino). Os
-breakpoints usados são `sm`, `lg` e `xl`: a linha de indicadores vai de 1 para 2 e
-depois 4 colunas, os gráficos de 1 para 2 colunas, e a tabela rola
-horizontalmente dentro do próprio card em telas estreitas.
-
-## Pendências
-
-- Links de "Esqueci minha senha", termos e privacidade apontam para `#`.
+Com a API ligada, entre com o administrador local, envie [a planilha fictícia](../analytics-python/exemplos/CTI_Insights_modelo_upload_aula.xlsx), confira o novo lote no dashboard e exporte o CSV em Relatórios. Confira também a recusa de formato inválido e o redirecionamento para o login ao abrir o painel sem sessão. Esses resultados são esperados no navegador. [Resultados observados](../docs/RELATORIO_RECHE.md).

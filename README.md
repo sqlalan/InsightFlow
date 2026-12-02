@@ -8,95 +8,6 @@ Empresa parceira: **Provedor CTI — Cti Comunicação de Dados e Tecnologia LTD
 
 ---
 
-## Entrega da Sprint 2
-
-**Versão avaliada:** tag [`sprint-2`](https://github.com/sqlalan/InsightFlow/tree/sprint-2).
-
-### Objetivo
-
-Front-End em Vue 3 navegável, com as telas Home pública, Login, Dashboard,
-Upload e Relatórios, e um projeto Spring Boot criado e iniciando sem erros.
-
-Fluxo: **Home pública → Login → área interna (Dashboard / Upload / Relatórios)**.
-
-### Tecnologias e versões
-
-| Camada | Tecnologia | Versão |
-| ------ | ---------- | ------ |
-| Front-End | Vue | 3.5 |
-| | Vue Router | 4.6 |
-| | Vite | 8.2 |
-| | Pinia | 4.0 |
-| | Chart.js | 4.5 |
-| | Tailwind CSS | 4.3 |
-| | Node.js / npm | 20.19+ (testado com 25.7 / 11.12) |
-| Back-End | Java (JDK) | 21+ |
-| | Spring Boot | 3.4.2 |
-| | Maven | via wrapper `mvnw` (não precisa instalar) |
-| Dados | Python + Pandas | 3 (bibliotecas em `analytics-python/requirements.txt`) |
-
-### Executar o Front-End
-
-```bash
-cd frontend-vue
-npm install      # instala as dependências
-npm run dev      # abre em http://localhost:5173
-```
-
-Não é preciso subir o Back-End para navegar: sem a API no ar, Dashboard e
-Relatórios mostram **dados simulados** e um aviso indicando isso.
-
-### Iniciar o Spring Boot
-
-```bash
-cd backend-java
-./mvnw spring-boot:run -Dspring-boot.run.profiles=local     # Linux/macOS/Git Bash
-mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=local   # Windows (cmd/PowerShell)
-```
-
-> **Use o perfil `local`.** Ele sobe com banco H2 em memória. Sem o perfil, a
-> aplicação tenta conectar no PostgreSQL de produção, cujas credenciais não
-> ficam no repositório. A aplicação está pronta quando o log mostrar
-> `Started CtiInsightsApplication`.
-
-### Telas entregues
-
-| Rota | Tela | O que tem |
-| ---- | ---- | --------- |
-| `/` | Home pública | Apresentação do InsightFlow CTI, funcionalidades (Upload, Dashboard, Relatórios) e botão que leva ao Login. Sem sidebar. |
-| `/login` | Login | E-mail, senha e botão "Entrar". Validação só no navegador; autenticação real fica para as próximas sprints. |
-| `/dashboard` | Dashboard | Cards de indicadores, 4 gráficos (segmento, nível, faixa de faturamento, evolução), tabela de clientes e insights. |
-| `/upload` | Upload | Seleção da planilha (.xlsx/.xls), nome do arquivo, status da leitura e prévia dos dados. |
-| `/relatorios` | Relatórios | Qualidade dos dados (registros, campos vazios, duplicidades), histórico de processamento, insights e exportação em CSV. |
-
-A sidebar (`PainelNav.vue`) fica em todas as telas da área interna.
-
-### Correspondência com a estrutura sugerida
-
-O repositório já estava publicado (Vercel + Render) com os nomes abaixo; renomear
-as pastas quebraria o deploy, então mantivemos os nomes e registramos a
-correspondência:
-
-| Sugerido nas orientações | Neste repositório |
-| ------------------------ | ----------------- |
-| Nome "Sistema CTI Insights" | **InsightFlow CTI** (nome escolhido pela equipe) |
-| `frontend/` | `frontend-vue/` |
-| `backend/` | `backend-java/` |
-| `python/` | `analytics-python/` |
-| `evidencias/` | `evidencias/` |
-| `components/Header.vue` | `components/layout/AppHeader.vue` |
-| `components/Sidebar.vue` | `components/layout/PainelNav.vue` |
-| `components/CardIndicador.vue` | `components/dashboard/CardIndicador.vue` |
-| `components/UploadArquivo.vue` | `components/upload/UploadPlanilha.vue` |
-
-O Back-End já tem Controller, Service e Repository, adiantados para as próximas
-sprints; não são exigidos nesta.
-
-Integrantes e responsabilidades: ver [Responsabilidades da equipe](#responsabilidades-da-equipe).
-Evidências: pasta [`evidencias/`](evidencias/).
-
----
-
 ## O problema
 
 A CTI mantém a carteira de clientes em planilhas Excel preenchidas manualmente
@@ -108,17 +19,6 @@ a carteira se distribui entre os níveis A, B e C.
 
 **Pergunta-guia:** como transformar essa planilha em um sistema web que trata os
 dados automaticamente e mostra insights estratégicos para a empresa?
-
-## A solução
-
-Um sistema web que recebe a planilha como ela é, padroniza os dados com rotinas
-em Python, guarda tudo em banco na nuvem, calcula estatísticas e apresenta os
-insights em um dashboard.
-
-```
-Planilha → Vue 3 → Spring Boot ⇄ FastAPI (tratamento e análise)
-                      └───────→ Neon (carteira e histórico por lote)
-```
 
 ## Hipóteses do projeto
 
@@ -137,97 +37,82 @@ limitação.
 
 ---
 
-## Estrutura do repositório
+## Arquitetura
 
-```
-InsightFlow/
-├── frontend-vue/       [Vue 3 + Vite + Tailwind + Chart.js]
-│   ├── src/
-│   │   ├── components/   home/, layout/, upload/, dashboard/
-│   │   ├── views/        HomeView, LoginView, UploadView, DashboardView, RelatoriosView
-│   │   ├── stores/       uploadStore.js (Pinia: leitura e prévia da planilha)
-│   │   ├── router/       rotas + título da página
-│   │   └── services/     api.js (axios + tratamento de erro)
-│   ├── package.json
-│   └── vite.config.js
-├── backend-java/       [Spring Boot 3 + JPA]
-│   ├── src/main/java/br/senai/ctiinsights/
-│   │   ├── controller/  services/  repository/  domain/  dto/  exception/  config/
-│   ├── src/test/java/   testes da validação da planilha e das faixas
-│   ├── Dockerfile
-│   └── pom.xml
-├── analytics-python/   [Python + Pandas + SciPy + Matplotlib]
-│   ├── limpeza.py  analise.py  insights.py  graficos.py
-│   ├── tests/          testes do tratamento (unittest)
-│   ├── exemplos/       modelo da aula para testar o upload (dados fictícios)
-│   ├── requirements.txt
-│   └── output/         clientes.json, indicadores.json, insights.json, graficos/
-├── database/           [PostgreSQL]
-│   └── schema.sql
-├── evidencias/         prints da entrega da Sprint 2
-├── docs/
-│   ├── diagrama/       diagrama-classes.png
-│   └── prototipos/     telas do sistema em .png
-└── render.yaml
+```mermaid
+flowchart LR
+  A["Planilha XLSX, XLS ou CSV"] --> V["Vue 3 / Pinia"]
+  V -->|"Validação JSON e envio XLSX"| J["Spring Boot / JPA"]
+  J -->|"Script local ou HTTP /etl/{formato}"| P["Python / Pandas / FastAPI"]
+  P -->|"Clientes, indicadores e insights"| J
+  J -->|"Carteira e histórico por lote"| D["H2 local ou PostgreSQL"]
 ```
 
----
+O Vue lê a planilha, mostra os dados para revisão, envia as linhas selecionadas ao Java para validação e monta o XLSX do upload. O Spring Boot autentica, valida o arquivo com Apache POI e aciona a análise. O Java grava a carteira e a cópia histórica do lote. O painel consulta a carteira atual ou os dados daquele envio, que permanecem estáveis após edições na carteira.
 
-## Como rodar
+| Camada | Tecnologia | Documentação |
+| --- | --- | --- |
+| Interface | Vue 3, Vite, Pinia, Tailwind e Chart.js | [Frontend](frontend-vue/README.md) |
+| API | JDK 21, Spring Boot 3.4.2, Spring Security, JPA e Flyway | [Backend](backend-java/README.md) |
+| Análise | Python, Pandas, SciPy, Matplotlib e FastAPI | [Analytics](analytics-python/README.md) |
+| Persistência | H2 em memória no perfil `local`. PostgreSQL no perfil padrão | [Banco de dados](database/README.md) |
 
-### 1. Módulo de Ciência de Dados
+## Executar no Windows
 
-```bash
-cd analytics-python
-pip install -r requirements.txt
-python analise.py --entrada exemplos/CTI_Insights_modelo_upload_aula.xlsx --saida output
+Use JDK 21, Node.js compatível com Vite 8 e Python 3. A partir da raiz do repositório, prepare o módulo de análise:
+
+```powershell
+Set-Location analytics-python
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+Set-Location ..
 ```
 
-### 2. API
+No terminal da API, a partir da raiz:
 
-```bash
-cd backend-java
-export AUTH_ADMIN_EMAIL="admin@exemplo.com"
-export AUTH_ADMIN_PASSWORD="<sua senha com pelo menos 8 caracteres>"
-./mvnw spring-boot:run -Dspring-boot.run.profiles=local   # H2 em memória
+```powershell
+$env:PYTHON_BIN = (Resolve-Path analytics-python/.venv/Scripts/python.exe).Path
+$env:AUTH_ADMIN_EMAIL = 'admin@exemplo.com'
+$cred = Get-Credential -UserName $env:AUTH_ADMIN_EMAIL -Message 'Defina uma senha local com pelo menos 8 caracteres'
+$env:AUTH_ADMIN_PASSWORD = $cred.GetNetworkCredential().Password
+Set-Location backend-java
+.\mvnw.cmd spring-boot:run '-Dspring-boot.run.profiles=local'
 ```
 
-No Windows (PowerShell/cmd), use `mvnw.cmd` no lugar de `./mvnw`. Não é preciso
-instalar Maven: o wrapper baixa a versão certa na primeira execução — só o
-**JDK 21+** precisa estar instalado.
+A [saúde do Spring Boot](http://localhost:8080/api/health) deve retornar `{"status":"UP"}`. O H2 inicia vazio e dura até a API ser encerrada. Para usar FastAPI via HTTP, inicie o serviço conforme o [README do Python](analytics-python/README.md#serviço-fastapi) e defina `ETL_BASE_URL=http://127.0.0.1:8000` e a mesma `ETL_API_KEY` antes de iniciar o Java. Para persistir dados no PostgreSQL, use o perfil padrão com as [variáveis do banco](database/README.md#configuração-e-execução).
 
-A API descobre sozinha o interpretador Python, testando `python3`, `python` e
-`py` nessa ordem. Se o seu estiver em outro lugar, defina `PYTHON_BIN` com o
-caminho.
+Em outro terminal, a partir da raiz:
 
-### 3. Front-end
-
-```bash
-cd frontend-vue
-npm install
-cp .env.example .env.development
-npm run dev
+```powershell
+Set-Location frontend-vue
+npm.cmd ci
+Copy-Item .env.example .env.development
+npm.cmd run dev
 ```
 
-Telas: `/` landing · `/login` · `/upload` envio da planilha · `/dashboard` indicadores ·
-`/relatorios` histórico, insights e exportação.
+No [Vue local](http://localhost:5173), entre com o administrador criado pelo Spring. Envie [a planilha fictícia](analytics-python/exemplos/CTI_Insights_modelo_upload_aula.xlsx), selecione o novo lote no Dashboard e veja os contratos, a qualidade do envio e o CSV em Relatórios. Consultores solicitam conta em `/cadastro`. O administrador gerencia essas solicitações em `/usuarios`.
 
-### 4. Testes
+## Testes
 
-```bash
-cd analytics-python && python -m unittest discover tests   # tratamento da planilha
-cd backend-java && ./mvnw test                               # validação e faixas de faturamento
+Execute cada linha na pasta da camada correspondente, após instalar as dependências:
+
+```powershell
+# analytics-python
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+
+# backend-java
+$env:INSIGHTFLOW_PYTHON_TEST = (Resolve-Path ../analytics-python/.venv/Scripts/python.exe).Path
+.\mvnw.cmd test
+
+# frontend-vue
+npm.cmd run build
 ```
 
-### Modelo da planilha
+O relatório traz os comandos para repetir o teste de integração via FastAPI, os resultados das suítes e as verificações previstas de navegador e PostgreSQL. [Relatório Reche](docs/RELATORIO_RECHE.md).
 
-O cabeçalho segue o modelo da aula: `codigo_cliente`, `nome_cliente`, `consultor`,
-`segmento`, `nivel_cliente`, `faturamento_anual`, `servicos_contratados`,
-`data_contratacao`, `cidade`, `uf`. Para testar, envie
-`analytics-python/exemplos/CTI_Insights_modelo_upload_aula.xlsx`. Os sinônimos aceitos ficam em dois lugares que
-precisam andar juntos: `EQUIVALENTES` em `PlanilhaService.java` e `equivalentes` em
-`limpeza.py`.
+## Modelo de planilha
 
+O modelo usa `codigo_cliente`, `nome_cliente`, `consultor`, `segmento`, `nivel_cliente`, `faturamento_anual`, `servicos_contratados`, `data_contratacao`, `cidade` e `uf`. O Vue mantém os sinônimos em [`uploadStore.js`](frontend-vue/src/stores/uploadStore.js), o Java em `PlanilhaService` e o Python em [`limpeza.py`](analytics-python/limpeza.py).
 ---
 
 ## Responsabilidades da equipe
@@ -243,7 +128,7 @@ precisam andar juntos: `EQUIVALENTES` em `PlanilhaService.java` e `equivalentes`
 | Item | Onde está |
 | ---- | --------- |
 | Repositório | https://github.com/sqlalan/InsightFlow |
-| Branch de desenvolvimento | `projeto-integrador` (produção: `main`) |
+| Branch documentada | `raphael-insightflow` |
 | Pasta do diagrama | `docs/diagrama/` — arquivo `diagrama-classes.png` |
 | Pasta dos protótipos | `docs/prototipos/` — 9 telas em `.png` (ver [`docs/README.md`](docs/README.md)) |
 
@@ -289,30 +174,9 @@ precisam andar juntos: `EQUIVALENTES` em `PlanilhaService.java` e `equivalentes`
 
 ## Publicação
 
-| Camada | Plataforma | Root Directory | Verificação |
-| ------ | ---------- | -------------- | ----------- |
-| Frontend Vue | Vercel | `frontend-vue` | `/login` |
-| Spring Boot | Render (Docker) | `backend-java` | `/api/health` |
-| FastAPI | Render (Python) | `analytics-python` | `/saude` |
-| PostgreSQL | Neon (`bancoInsigth`) | — | configuração em [backend-java](backend-java/README.md#banco-postgresql-no-neon) |
+O [Blueprint do Render](render.yaml) define serviços separados para Spring Boot (Docker, pasta `backend-java`, saúde em `/api/health`) e FastAPI (Python, pasta `analytics-python`, saúde em `/saude`). A chave gerada para o FastAPI é compartilhada com o Java. O banco PostgreSQL do Blueprint é `bancoInsigth` no Neon. A configuração da Vercel faz o build da pasta `frontend-vue` e encaminha rotas do Vue para `index.html`. [Vercel](frontend-vue/vercel.json).
 
-1. No Render, aponte o [Blueprint](render.yaml) para a branch que contém os dois serviços.
-   Informe as credenciais do Neon, as da conta administrativa e o domínio da Vercel
-   quando solicitado. O Blueprint gera a chave do FastAPI e a disponibiliza também ao Spring.
-2. Se estiver configurando os serviços diretamente no painel Render, use a mesma branch
-   nos dois. No serviço Java, defina **Dockerfile Path** como `./Dockerfile` e
-   **Docker Build Context** como `.`, relativos a `backend-java`. No FastAPI, use
-   `pip install -r requirements.txt` no build e
-   `uvicorn api:app --host 0.0.0.0 --port $PORT` no start. Informe `ETL_BASE_URL`
-   com a URL HTTPS do FastAPI no Spring e configure a mesma `ETL_API_KEY` nos dois serviços.
-3. Na Vercel, configure `VITE_API_URL` com a URL HTTPS do **Spring Boot**, sem
-   `/api` no final. No Spring, informe a origem HTTPS da Vercel em `CORS_ORIGINS`,
-   sem barra final. A configuração do Vite está em [vercel.json](frontend-vue/vercel.json).
-4. Abra as rotas de saúde da tabela. Em seguida, entre pelo frontend, envie a planilha
-   fictícia em `analytics-python/exemplos/` e confira o novo lote no dashboard.
-
-Se o log do Render mostrar `open Dockerfile: no such file or directory`, confira
-a branch que foi compilada e o par **Root Directory / Dockerfile Path** do serviço Java.
+Configure `VITE_API_URL` com a origem HTTPS do Spring Boot e `CORS_ORIGINS` com a origem HTTPS da interface. Preencha as credenciais do banco e do administrador nas variáveis privadas do Render. O [exemplo do frontend](frontend-vue/.env.example) aponta para [a saúde da API Java no Render](https://insightflow-zq55.onrender.com/api/health). A revisão executou os testes em ambiente local.
 
 ## Confidencialidade
 

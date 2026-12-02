@@ -1,54 +1,40 @@
-# analytics-python — Ciencia de Dados
+# Analytics Python
 
-Módulo de tratamento e análise da planilha comercial da CTI. No Render, o
-Spring Boot envia as planilhas ao FastAPI. O Spring grava os resultados no PostgreSQL.
+O módulo padroniza cabeçalhos e valores, mantém a última ocorrência de cada código duplicado e calcula indicadores, testes estatísticos, correlações e insights. [`limpeza.py`](limpeza.py) trata a entrada. [`analise.py`](analise.py), [`insights.py`](insights.py) e [`graficos.py`](graficos.py) produzem os resultados. O Spring Boot consome a análise e grava a carteira e os lotes.
 
-## Instalacao
+## Ambiente e linha de comando
 
-```bash
-pip install -r requirements.txt
+Na pasta `analytics-python`, em PowerShell:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe analise.py --entrada exemplos/CTI_Insights_modelo_upload_aula.xlsx --saida output
 ```
 
-## API FastAPI
+A linha de comando grava `clientes.json`, `indicadores.json`, `insights.json`, `base_tratada.csv` e seis PNGs em `output/graficos/` para a amostra da aula. O Java pode invocar esse modo quando roda localmente sem `ETL_BASE_URL`. Use a planilha fictícia para reproduzir o roteiro.
 
-Execute os comandos em PowerShell a partir de `analytics-python`.
+## Serviço FastAPI
 
 ```powershell
 $env:ETL_API_KEY = 'chave-apenas-para-teste-local'
-python -m uvicorn api:app --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m uvicorn api:app --host 127.0.0.1 --port 8000
 ```
 
-- `GET /saude` informa a disponibilidade HTTP.
-- `POST /etl/xlsx` e `POST /etl/xls` recebem o arquivo no corpo da requisição
-  como `application/octet-stream`. O cabeçalho `X-ETL-Key` é obrigatório.
-  A resposta contém `clientes`, `indicadores`, `insights` e `duracaoMs`.
+| Requisição | Resultado esperado |
+| --- | --- |
+| `GET /saude` | 200 e `{"status":"ok"}`. |
+| `POST /etl/xlsx` ou `POST /etl/xls` | Com os bytes do Excel em `application/octet-stream` e `X-ETL-Key`, retorna 200 com `clientes`, `indicadores`, `insights` e `duracaoMs`. |
+| ETL sem chave válida | 401 se o serviço tem chave configurada. 503 se o serviço iniciou sem `ETL_API_KEY`. |
+| ETL acima de 10 MiB | 413. |
+| ETL com arquivo vazio ou inválido | 422, com chave válida. |
 
-No Render, use `uvicorn api:app --host 0.0.0.0 --port $PORT` e mantenha
-`ETL_API_KEY` nas variáveis privadas do serviço.
+A API calcula em memória. O Java usa a mesma chave e recebe a URL base por `ETL_BASE_URL`. Em Render, o comando de inicialização é `uvicorn api:app --host 0.0.0.0 --port $PORT`. [Blueprint do Render](../render.yaml).
 
-## Linha de comando
+## Testes
 
-```bash
-python analise.py --entrada exemplos/CTI_Insights_modelo_upload_aula.xlsx --saida output
-python -m unittest discover tests           # testes do tratamento
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-## Arquivos
-
-| Arquivo      | Papel |
-| ------------ | ----- |
-| `limpeza.py` | padroniza segmento/nivel/faturamento/servicos e remove duplicados |
-| `analise.py` | ponto de entrada: estatistica descritiva, testes de hipotese e correlacao |
-| `api.py` | endpoints do FastAPI para o Spring Boot |
-| `insights.py`| traduz numero em frase de negocio para o dashboard |
-| `graficos.py`| linha, dispersao, histograma, boxplot, barras e pizza em PNG |
-
-## Saida (`output/`)
-
-| Arquivo             | Consumidor |
-| ------------------- | ---------- |
-| `clientes.json`     | Back-end Java grava no PostgreSQL |
-| `indicadores.json`  | estatisticas completas, usadas no relatorio |
-| `insights.json`     | Back-end Java transforma em entidades `Insight` |
-| `base_tratada.csv`  | conferencia manual do tratamento |
-| `graficos/*.png`    | relatorio da UC de Ciencia de Dados |
+A suíte cobre cabeçalhos, segmentos, níveis, faturamento, serviços e seleção da última linha duplicada. [Resultados da suíte, CLI e HTTP](../docs/RELATORIO_RECHE.md).

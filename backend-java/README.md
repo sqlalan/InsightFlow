@@ -3,37 +3,28 @@
 API REST do InsightFlow CTI: recebe a planilha, valida, aciona o
 FastAPI de tratamento, grava no PostgreSQL e serve os dados do dashboard.
 
-## Rodando local
+## Execução local e configuração
 
-Use **JDK 21 ou superior**. Para importar planilhas, instale também as dependências de
-[analytics-python](../analytics-python/README.md). O wrapper `mvnw` baixa o Maven na primeira execução.
+Use JDK 21 e execute os comandos a partir de `backend-java`. O perfil `local` usa H2 em memória, cria a estrutura com Hibernate e desativa o Flyway. Prepare o [ambiente virtual do Python](../analytics-python/README.md#ambiente-e-linha-de-comando) antes de importar uma planilha.
 
-```bash
-# banco H2 em memória
-export AUTH_ADMIN_EMAIL="admin@exemplo.com"
-export AUTH_ADMIN_PASSWORD="<sua senha com pelo menos 8 caracteres>"
-./mvnw spring-boot:run -Dspring-boot.run.profiles=local
-
+```powershell
+$env:PYTHON_BIN = (Resolve-Path ../analytics-python/.venv/Scripts/python.exe).Path
+$env:AUTH_ADMIN_EMAIL = 'admin@exemplo.com'
+$cred = Get-Credential -UserName $env:AUTH_ADMIN_EMAIL -Message 'Defina a senha administrativa local'
+$env:AUTH_ADMIN_PASSWORD = $cred.GetNetworkCredential().Password
+.\mvnw.cmd spring-boot:run '-Dspring-boot.run.profiles=local'
 ```
 
-No Windows (PowerShell/cmd), troque `./mvnw` por `mvnw.cmd`.
+O Spring deve iniciar em `http://localhost:8080`. No Linux/macOS, use `./mvnw` e defina as variáveis equivalentes com `export`. Com Maven instalado, `mvn` também funciona.
 
-Para testar a integração HTTP, suba o [FastAPI local](../analytics-python/README.md#api-fastapi)
-e defina `ETL_BASE_URL=http://127.0.0.1:8000` e a mesma `ETL_API_KEY` no terminal do Java.
-A imagem Docker exige essas variáveis. Execute o build a partir da raiz do repositório
-com `docker build -t cti-insights-api ./backend-java`.
-
-Para executar o teste de upload pelo FastAPI, defina `INSIGHTFLOW_ETL_TEST_URL`
-e `INSIGHTFLOW_ETL_TEST_KEY` com a URL e a chave da API local. Mantenha
-`INSIGHTFLOW_PYTHON_TEST` apontando para o executável do ambiente virtual e
-execute `mvn test`.
+O `AnaliseService` executa `analise.py` quando `ETL_BASE_URL` está vazia. Para testar o modo HTTP, inicie o [FastAPI](../analytics-python/README.md#serviço-fastapi), aponte `ETL_BASE_URL` para sua origem e informe `ETL_API_KEY` com a mesma chave. A imagem Docker exige o modo HTTP. O build a partir da raiz é `docker build -t cti-insights-api ./backend-java`.
 
 ### Banco PostgreSQL no Neon
 
 O [Blueprint do Render](../render.yaml) aponta para o banco `bancoInsigth`.
 No Render, preencha `DB_USERNAME` e `DB_PASSWORD` nas variáveis do serviço.
 Para rodar a API localmente com o Neon, configure as mesmas variáveis no terminal e
-execute `./mvnw.cmd spring-boot:run` no PowerShell, sem o perfil `local`.
+execute `.\mvnw.cmd spring-boot:run` no PowerShell, sem o perfil `local`.
 
 ```text
 DB_URL=jdbc:postgresql://<host-pooler>:5432/bancoInsigth?sslmode=require&channelBinding=require
@@ -57,9 +48,10 @@ instalação do Python ou um ambiente virtual específico.
 | `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` | PostgreSQL local | conexão da API ao PostgreSQL |
 | `DB_MIGRATION_URL` | `DB_URL` | conexão direta para as migrações Flyway |
 | `DB_MIGRATION_USERNAME` / `DB_MIGRATION_PASSWORD` | mesmas da API | credenciais do Flyway, quando forem diferentes |
-| `CORS_ORIGINS` | `http://localhost:5173,http://localhost:4173` | domínios liberados (Vercel em produção) |
+| `CORS_ORIGINS` | localhost nas portas 5173, 5174 e 4173 no perfil padrão. No perfil local, 5173 e 4173 | origens permitidas (Vercel em produção) |
 | `ETL_BASE_URL` | vazio | URL HTTP ou HTTPS do serviço FastAPI |
 | `ETL_API_KEY` | vazio | chave privada compartilhada com o FastAPI |
+| `ANALYTICS_REQUIRE_ETL` | `false` fora do Docker | exige a URL e a chave do FastAPI na inicialização |
 | `ANALYTICS_TIMEOUT_SECONDS` | `120` | tempo de espera da análise, em segundos |
 | `PYTHON_BIN` | detectado | forca um interpretador Python especifico |
 | `ANALYTICS_DIR` | `../analytics-python` | pasta do módulo de Ciência de Dados |
@@ -77,6 +69,7 @@ instalação do Python ou um ambiente virtual específico.
 | `POST` | `/api/auth/login` | 200 — token, e-mail, nome, perfil e validade / 401 / 403 se pendente ou bloqueada |
 | `GET` | `/api/auth/me` | 200 — e-mail da sessão / 401 |
 | `POST` | `/api/auth/logout` | 204 — revoga o token / 401 |
+| `POST` | `/api/clientes/validar` | 200 com linhas validadas, sem gravação. 400 para entrada inválida. |
 | `POST` | `/api/planilhas` | 200 — resumo do processamento, primeiros insights e `loteId` |
 | `GET` | `/api/clientes?segmento=` | 200 — lista da carteira |
 | `GET` | `/api/clientes/{id}` | 200 / 404 |
@@ -92,7 +85,7 @@ instalação do Python ou um ambiente virtual específico.
 | `GET` | `/api/usuarios` | 200 — todas as contas, mais recentes primeiro (só `ADMIN`) |
 | `PATCH` | `/api/usuarios/{id}/status` | 200 — `ATIVO` aprova/desbloqueia, `BLOQUEADO` recusa/bloqueia (só `ADMIN`) |
 
-## Exceções tratadas
+## Upload e autenticação
 
 O upload aceita os campos opcionais `arquivoOriginal` e `linhasForaDoEnvio`.
 O Vue os envia para identificar o arquivo antes da conversão e informar quantas
@@ -114,7 +107,9 @@ HTTPS na publicação.
 Veja [EXECUCAO_E_ARQUITETURA.md](EXECUCAO_E_ARQUITETURA.md) para os comandos em
 PowerShell, exemplos de CRUD e explicação passo a passo.
 
-Todas passam pelo `GlobalExceptionHandler` e chegam ao Front-end com mensagem
+## Respostas de erro
+
+As exceções de domínio passam pelo `GlobalExceptionHandler` e chegam ao Front-end com mensagem
 legível, nunca como stack trace:
 
 | Exceção | HTTP | Quando acontece |
@@ -124,6 +119,23 @@ legível, nunca como stack trace:
 | `ClienteDuplicadoException` | 409 | código CTI já cadastrado |
 | `RecursoNaoEncontradoException` | 404 | id inexistente |
 | `AnaliseException` | 503 | o script Python falhou ou estourou o tempo |
+
+## Testes
+
+```powershell
+$env:INSIGHTFLOW_PYTHON_TEST = (Resolve-Path ../analytics-python/.venv/Scripts/python.exe).Path
+.\mvnw.cmd test
+```
+
+A suíte usa H2 e cobre regras de faturamento, planilhas, validação, autenticação, CRUD e importação. A variável ativa três casos que dependem do Python. Para repetir o cenário de upload via HTTP, mantenha o FastAPI iniciado, preserve `INSIGHTFLOW_PYTHON_TEST` e configure:
+
+```powershell
+$env:INSIGHTFLOW_ETL_TEST_URL = 'http://127.0.0.1:8000'
+$env:INSIGHTFLOW_ETL_TEST_KEY = Read-Host 'Chave definida no FastAPI local'
+.\mvnw.cmd '-Dtest=UploadIntegrationTest' test
+```
+
+O teste verifica o upload, a reimportação sem duplicar clientes ou contratos e a preservação do histórico após editar a carteira. [Resultados observados](../docs/RELATORIO_RECHE.md).
 
 ## Estrutura
 
