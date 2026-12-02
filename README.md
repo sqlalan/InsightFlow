@@ -43,7 +43,7 @@ flowchart LR
 | --- | --- |
 | Vue · Vercel | [Aplicação](https://insightflow-cti.vercel.app/) · [Demonstração com dados fictícios](https://insightflow-cti.vercel.app/demo) |
 | Java · Render | [GET /api/health](https://insightflow-zq55.onrender.com/api/health) |
-| Python · Render | A origem configurada em `ETL_BASE_URL` no Java. Rotas `/saude`, `/docs` e `/redoc` descritas no [README do Python](analytics-python/README.md#1-stack-e-api). |
+| Python · Render | A origem configurada em `ETL_BASE_URL` no Java. Rotas `/saude`, `/docs` e `/redoc` no [README do Python](analytics-python/README.md#1-stack-e-api), junto à [instância de referência dos anexos](https://cti-python.onrender.com/saude). |
 | PostgreSQL · Neon | Base compartilhada. Os serviços recebem host e credenciais por variáveis de ambiente. |
 
 O [Blueprint do Render](render.yaml) liga os dois serviços pela URL externa do FastAPI e uma chave compartilhada. Na Vercel, a raiz é `frontend-vue/` e `VITE_API_URL` recebe a origem HTTPS do Java. No Java, `CORS_ORIGINS` deve incluir a origem da Vercel. Consulte o [roteiro de publicação](docs/DEPLOY.md).

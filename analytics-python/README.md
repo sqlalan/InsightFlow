@@ -6,13 +6,13 @@ Serviço FastAPI do ETL. Recebe do Java as linhas validadas, padroniza os dados,
 
 FastAPI e Uvicorn servem a API. Pydantic valida o corpo das requisições. pandas e NumPy tratam as tabelas, SciPy calcula testes e correlações, SQLAlchemy e psycopg acessam o PostgreSQL e python-dotenv carrega o ambiente. Pydantic e NumPy são dependências transitivas do [requirements.txt](requirements.txt). A análise de arquivos locais usa também openpyxl/xlrd e Matplotlib.
 
-Em produção, o Java recebe a origem HTTPS do FastAPI por `ETL_BASE_URL`, ligada a `RENDER_EXTERNAL_URL` no [Blueprint](../render.yaml). Consulte a URL externa do serviço `insightflow-analytics` no painel do Render e acrescente a rota correspondente. O domínio público específico do FastAPI não está registrado no repositório.
+Em produção, o Java recebe a origem HTTPS do FastAPI por `ETL_BASE_URL`, ligada a `RENDER_EXTERNAL_URL` no [Blueprint](../render.yaml). Consulte a URL externa do serviço `insightflow-analytics` no painel do Render e acrescente a rota correspondente. A instância pública dos anexos respondeu nas três rotas abaixo. Seu OpenAPI usa o título CTI Insights e expõe um conjunto diferente de rotas. O vínculo dessa origem com o Java do InsightFlow precisa ser confirmado no painel do Render.
 
-| Recurso | Local | Produção |
-| --- | --- | --- |
-| Saúde | [GET /saude](http://localhost:8000/saude) | `ETL_BASE_URL/saude` |
-| Swagger UI | [/docs](http://localhost:8000/docs) | `ETL_BASE_URL/docs` |
-| ReDoc | [/redoc](http://localhost:8000/redoc) | `ETL_BASE_URL/redoc` |
+| Recurso | Local | Origem do deploy integrado | Instância pública dos anexos |
+| --- | --- | --- | --- |
+| Saúde | [GET /saude](http://localhost:8000/saude) | `ETL_BASE_URL/saude` | [Saúde](https://cti-python.onrender.com/saude) |
+| Swagger UI | [/docs](http://localhost:8000/docs) | `ETL_BASE_URL/docs` | [Swagger](https://cti-python.onrender.com/docs) |
+| ReDoc | [/redoc](http://localhost:8000/redoc) | `ETL_BASE_URL/redoc` | [ReDoc](https://cti-python.onrender.com/redoc) |
 
 | Rota | Comportamento |
 | --- | --- |
