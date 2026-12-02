@@ -1,118 +1,92 @@
-# frontend-vue — Interface
+# InsightFlow CTI · Front-end
 
-Front-end do InsightFlow CTI.
-**Vue 3** (`<script setup>`) + **Vite** + **Tailwind CSS 4** + **Vue Router 4** +
-**Pinia** + **Chart.js** + **axios** + **xlsx** (SheetJS).
+Interface para cadastro, login, importação de planilhas e consulta da carteira. Abra a [aplicação na Vercel](https://insightflow-cti.vercel.app/) ou a [demonstração com dados fictícios](https://insightflow-cti.vercel.app/demo).
 
-O `xlsx` é instalado do endereço oficial da SheetJS (`cdn.sheetjs.com`), não do
-registro do npm: lá a última versão é a 0.18.5, com duas falhas de segurança
-conhecidas, e as correções só são publicadas pelo próprio fabricante.
+## 1. Stack
 
-## Rodando
+| Tecnologia | Uso |
+| --- | --- |
+| Vue 3.5 · Composition API | Telas e componentes com `<script setup>`, referências reativas e valores computados. |
+| Vite 8 · Vue Router 4 | Desenvolvimento, build, navegação e guardas de rota. |
+| Pinia 4 | Estado compartilhado da sessão e da prévia da planilha. |
+| Axios 1 | HTTP, token Bearer e tratamento de erros. |
+| Tailwind CSS 4 · Chart.js 4 | Estilos responsivos e gráficos. |
+| SheetJS (`xlsx`) | Leitura local de `.xlsx`, `.xls` e `.csv`. |
 
-```bash
-npm install
-cp .env.example .env.development   # aponta VITE_API_URL para a API local
-npm run dev      # desenvolvimento
-npm run build    # build de produção em dist/
-npm run preview  # serve o build
+As versões resolvidas estão no [lockfile](package-lock.json).
+
+## 2. Telas e validação
+
+| Rota | Função |
+| --- | --- |
+| `/` e `/demo` | Apresentação pública e demonstração. |
+| `/login` e `/cadastro` | Entrar ou solicitar conta de consultor, sujeita a aprovação. |
+| `/upload` | Ler a primeira aba de arquivos de até 10 MB, mostrar a prévia e enviar linhas aptas. |
+| `/dashboard` | Selecionar lote, ver indicadores, gráficos e insights e consultar a carteira. |
+| `/relatorios` | Consultar o histórico e exportar a carteira em CSV. |
+| `/usuarios` | Aprovar, bloquear ou reativar contas com perfil `ADMIN`. |
+
+A prévia separa erros e avisos e informa a linha da planilha. Ao confirmar, `uploadStore.js` converte as linhas aptas em DTOs JSON, passa por `POST /api/clientes/validar` e envia o lote para `POST /api/uploads/validadas`. A validação no Vue facilita a correção. O servidor aplica as próprias regras nas duas chamadas e protege o fluxo mesmo quando a requisição chega fora da interface.
+
+A SPA só acessa a API Java por HTTP. O Axios anexa o Bearer à requisição quando existe sessão e redireciona para o login após `401` fora da rota de login. O Router controla a navegação e o Java verifica as permissões no servidor.
+
+## 3. Arquitetura e mapa de arquivos
+
+```mermaid
+flowchart LR
+    V["View e componentes"] -->|"Login e upload"| S["Store · Pinia"]
+    S --> A["Service · services/api.js"]
+    V -->|"Consultas e gestão"| A
+    A -->|"HTTP · Axios"| J["API Spring Boot"]
+    A -->|"Sessão"| B["services/session.js"]
 ```
 
-`VITE_API_URL` define o endereço da API. Sem ele, o padrão é
-`http://localhost:8080`. Em produção, aponta para a API na Azure, **sem `/api` no fim**
-(o código já escreve `/api/...` em cada rota).
+Views coordenam as telas. Componentes reutilizáveis cuidam da apresentação. Pinia concentra o estado de sessão e planilha. As consultas de dashboard e relatórios guardam estado nas telas e reutilizam o mesmo serviço HTTP.
 
-## Rotas
-
-| Rota         | Tela                              | Status |
-| ------------ | --------------------------------- | ------ |
-| `/`          | Landing page                      | concluída |
-| `/login`     | Autenticação                      | UI concluída, API pendente |
-| `/upload`    | Envio da planilha Excel           | concluída |
-| `/dashboard` | Gráficos do lote (JSON do Python) e carteira | concluída |
-| `/relatorios`| Histórico, insights e exportação CSV | concluída |
-| `*`          | Redireciona para `/`              | — |
-
-As telas do painel são carregadas sob demanda: a landing não paga o custo
-do Chart.js no bundle inicial.
-
-## Componentes
-
-```
+```text
 src/
-├── services/api.js            axios + tradução dos erros da API
-├── stores/uploadStore.js      Pinia: leitura da planilha, prévia e envio
-├── views/
-│   ├── HomeView.vue           landing
-│   ├── LoginView.vue          login (lazy)
-│   ├── UploadView.vue         envio + prévia dos dados (lazy)
-│   ├── DashboardView.vue      cartões, gráficos, tabela e insights (lazy)
-│   └── RelatoriosView.vue     histórico de processamento, insights e CSV (lazy)
-└── components/
-    ├── BrandLogo.vue
-    ├── layout/                AppHeader, AppFooter, PainelNav
-    ├── home/                  seções da landing
-    ├── upload/
-    │   ├── UploadPlanilha.vue      drag-and-drop e seleção do arquivo
-    │   └── ModalEnvio.vue          confirmação, progresso e resumo do envio
-    └── dashboard/
-        ├── grafico.js         registro do Chart.js + paleta e escalas do tema
-        ├── PainelGrafico.vue  moldura comum (título, estado vazio, altura)
-        ├── CardIndicador.vue  cartão reaproveitado na linha de indicadores
-        ├── BaseChart.vue      desenha UM gráfico (barra, linha ou rosca); usado 5 vezes
-        ├── StatusBadge.vue    etiqueta do status do lote (PROCESSADO, ERRO...)
-        ├── TabelaClientes.vue      busca, filtro, ordenação, PATCH e DELETE
-        └── ListaInsights.vue       insights em texto
+├── App.vue, main.js, style.css
+├── components/
+│   ├── BrandLogo.vue
+│   └── dashboard/, home/, layout/, upload/
+├── router/
+│   └── index.js
+├── services/
+│   └── api.js, session.js, dadosSimulados.js
+├── stores/
+│   └── authStore.js, uploadStore.js
+└── views/
+    ├── HomeView.vue, DemoView.vue
+    ├── LoginView.vue, CadastroView.vue, UsuariosView.vue
+    └── UploadView.vue, DashboardView.vue, RelatoriosView.vue
 ```
 
-## Estado e props
+| Domínio | Onde alterar |
+| --- | --- |
+| Sessão e permissões da interface | [authStore.js](src/stores/authStore.js), [session.js](src/services/session.js), [router/index.js](src/router/index.js). A opção de lembrar a sessão seleciona `localStorage` ou `sessionStorage`. |
+| Planilha | [UploadView.vue](src/views/UploadView.vue), [uploadStore.js](src/stores/uploadStore.js), [UploadPlanilha.vue](src/components/upload/UploadPlanilha.vue) e [ModalEnvio.vue](src/components/upload/ModalEnvio.vue). |
+| Indicadores e relatórios | [DashboardView.vue](src/views/DashboardView.vue), [BaseChart.vue](src/components/dashboard/BaseChart.vue), [TabelaClientes.vue](src/components/dashboard/TabelaClientes.vue) e [RelatoriosView.vue](src/views/RelatoriosView.vue). |
+| Gestão de contas | [CadastroView.vue](src/views/CadastroView.vue) e [UsuariosView.vue](src/views/UsuariosView.vue). |
+| API | [api.js](src/services/api.js) centraliza rotas, Bearer e mensagens de erro. |
 
-A tela de upload guarda o estado no **Pinia** (`stores/uploadStore.js`): arquivo,
-prévia, avisos e resultado do envio ficam na store e são lidos pela view, pelo
-componente de envio e pelo diálogo. Nas demais telas, os componentes recebem
-dados por **props** e devolvem eventos por **emit** — quem busca da API é a view. `DashboardView` busca
-`GET /api/dashboard` (o JSON que o Python gravou em `estatistica_lote`) e passa
-cada lista do JSON (`porSegmento`, `porNivel`...) para um `BaseChart`; `TabelaClientes` guarda
-apenas o estado da própria tela (busca, filtro, ordenação) com `ref`/`computed`,
-e avisa o pai com `@alterado` depois de alterar um cliente.
+## 4. Executar e verificar
 
-## Tratamento de erro
+Na pasta `frontend-vue`, com Node.js 22.12+ ou 20.19+ na linha 20:
 
-`services/api.js` converte qualquer falha em `ErroDaApi`, com `mensagem` pronta
-para a tela e `detalhes` quando a API os envia (ex.: a lista de colunas que
-faltaram na planilha). Nenhum componente lida com `axios` diretamente.
+```powershell
+Copy-Item .env.example .env.development
+npm.cmd ci
+npm.cmd run dev
+```
 
-## Design system
+Abra [localhost:5173](http://localhost:5173). `VITE_API_URL=http://localhost:8080` aponta para o Java local. Informe só a origem, pois as rotas em `api.js` já incluem `/api`. Reinicie o Vite após mudanças no ambiente. No Java, permita a origem do navegador em `CORS_ORIGINS`. Em macOS/Linux, use `cp` e `npm`.
 
-**Não há CSS escrito à mão no projeto.** O `src/style.css` contém apenas o
-`@import "tailwindcss"` e um bloco `@theme` com os tokens; toda a estilização
-acontece em classes utilitárias nos templates.
+```powershell
+$env:VITE_API_URL = 'http://localhost:8080'
+npm.cmd run build
+npm.cmd run preview
+```
 
-| Família    | Uso                                     |
-| ---------- | --------------------------------------- |
-| `ink-*`    | fundos e superfícies (base escura)      |
-| `mist-*`   | textos e bordas claras                  |
-| `flow-*`   | acento primário (ciano) — dados e ações |
-| `signal-*` | acento secundário (azul) — gradientes   |
-| `trust-*`  | verde — segurança, validação e status   |
+O build sai em `dist/` e o preview abre em [localhost:4173](http://localhost:4173). Sem um valor definido no build, a distribuição usa a API Java do Render. Na Vercel, [vercel.json](vercel.json) encaminha as rotas para a SPA.
 
-Cada token vira utilitário automaticamente: `bg-ink-950`, `text-flow-300`,
-`border-trust-400/25`, `animate-rise`. Os `@keyframes` ficam dentro do próprio
-`@theme`, junto dos tokens `--animate-*`. A paleta dos gráficos em
-`components/dashboard/grafico.js` repete esses mesmos tons para que gráfico e
-interface combinem.
-
-Se algum padrão de classes começar a se repetir demais, o caminho oficial do
-Tailwind 4 para extraí-lo é a diretiva `@utility` — não voltar a escrever CSS em
-`@layer`.
-
-## Responsividade
-
-Testar em pelo menos duas larguras (exigência do plano de ensino). Os
-breakpoints usados são `sm`, `lg` e `2xl`: a linha de indicadores vai de 1 para 2,
-3 e depois 5 colunas, os gráficos de 1 para 2 colunas, e a tabela rola
-horizontalmente dentro do próprio card em telas estreitas.
-
-## Pendências
-
-- Links de "Esqueci minha senha", termos e privacidade apontam para `#`.
+Siga a [ordem de inicialização](../README.md#4-execução-local), faça login e importe a [planilha de exemplo](../analytics-python/exemplos/CTI_Insights_modelo_upload_aula.xlsx). Confira na aba Rede do navegador as duas chamadas de validação e envio. Selecione o novo lote no dashboard.

@@ -1,130 +1,90 @@
-# backend-java — API Spring Boot
+# InsightFlow CTI · Back-end Java
 
-API REST do InsightFlow CTI: recebe a planilha, valida, aciona o módulo
-Python de tratamento, grava no PostgreSQL e serve os dados do dashboard.
+API REST do projeto. Autentica e autoriza, revalida as linhas enviadas pelo Vue, chama o Python e consulta o PostgreSQL para alimentar o dashboard. Produção no Render: [GET /api/health](https://insightflow-zq55.onrender.com/api/health).
 
-## Rodando local
+## 1. Stack e segurança
 
-Requisito único: **JDK 21 ou superior**. O Maven não precisa estar instalado —
-o wrapper (`mvnw`) baixa a versão correta na primeira execução.
+- Java 21 e Spring Boot **3.4.2**, conforme o [pom.xml](pom.xml).
+- Spring Web, Spring Security, Spring Data JPA/Hibernate, Bean Validation, JDBC PostgreSQL e Flyway. H2 nos perfis de desenvolvimento isolado e testes.
+- O `AuthService` protege senhas com BCrypt e gera tokens Bearer opacos com expiração. As sessões ficam em memória e expiram também ao reiniciar a API. O exemplo da atividade descreve Spring Boot 3.5 e JJWT. A implementação desta versão usa o mecanismo de sessão acima.
 
-```bash
-# banco em memória (não precisa do Azure)
-export AUTH_ADMIN_EMAIL="admin@exemplo.com"
-export AUTH_ADMIN_PASSWORD="<sua senha com pelo menos 8 caracteres>"
-./mvnw spring-boot:run -Dspring-boot.run.profiles=local
+Novos consultores são cadastrados como `PENDENTE`. Um administrador pode definir `ATIVO` ou `BLOQUEADO`. `SecurityConfig` lê `Authorization: Bearer <token>`, exige sessão nas rotas protegidas e exige o perfil `ADMIN` nas rotas de gestão de contas.
 
-# apontando para o PostgreSQL no Azure
-export DB_URL="jdbc:postgresql://<servidor>.postgres.database.azure.com:5432/<base>?sslmode=require"
-export DB_USERNAME="..."
-export DB_PASSWORD="..."
-./mvnw spring-boot:run
+## 2. Fluxo e persistência
+
+```mermaid
+flowchart LR
+    V["Vue · JSON"] --> S["Spring Security"]
+    S --> C["UploadController · Bean Validation"]
+    C --> U["UploadService"]
+    U --> R["ClienteValidacaoService"]
+    U --> P["PythonEtlService"]
+    P -->|"POST /etl · X-ETL-Key"| E["FastAPI"]
+    E -->|"Lotes e estatísticas"| B[("PostgreSQL")]
+    U -->|"Telemetria"| B
+    B -->|"Estatísticas via JPA"| D["DashboardService"]
+    D --> V
 ```
 
-No Windows (PowerShell/cmd), troque `./mvnw` por `mvnw.cmd`.
+A regra *never trust the client* é aplicada em `POST /api/clientes/validar` e novamente em `POST /api/uploads/validadas`. `LoteRequest` recebe `arquivoNome`, `recebidas`, `invalidas` e `linhas`. As anotações de Bean Validation conferem o pedido e cada item da lista. `ClienteValidacaoService` verifica códigos e padroniza registros. `UploadService` chama o ETL com as linhas preparadas e devolve HTTP `200` com ID do lote e contagens.
 
-### Banco no Azure
+O Python grava os resultados analíticos da importação, incluindo contratos, insights e estatísticas. O Java grava `Usuario` e telemetria, além de persistir alterações manuais feitas pelas rotas de carteira. O Java consulta o JSON de estatísticas do lote persistido pelo Python.
 
-O banco de produção é o **Azure Database for PostgreSQL (Flexible Server)**. A
-API só precisa das três variáveis acima; nada no código depende do provedor.
+## 3. Pacotes e mapa de classes
 
-- `sslmode=require` na URL: o Azure recusa conexão sem SSL.
-- Em **Rede**, liberar no firewall o IP de quem acessa o banco (a máquina de
-  desenvolvimento e o servidor onde a API estiver publicada).
-- O Flyway cria ou atualiza as tabelas do PostgreSQL na inicialização, e o
-  Hibernate valida o esquema. `database/schema.sql` documenta o modelo.
+Os pacotes estão em [src/main/java/br/senai/ctiinsights/](src/main/java/br/senai/ctiinsights/).
 
-O upload depende do serviço Python (`analytics-python`, FastAPI) ligado em
-`ETL_URL`: o `PythonEtlService` faz `POST /etl` com as linhas validadas e o
-Python grava o lote no mesmo PostgreSQL. Por isso o upload não funciona no
-perfil `local` (H2 em memória): o Python não enxerga esse banco.
+| Pacote | Classes e responsabilidades |
+| --- | --- |
+| `controller` | `AuthController` e `UsuarioController` cuidam de acesso e contas. `ClienteValidacaoController`, `UploadController`, `ClienteController`, `DashboardController` e `HealthController` expõem as demais operações. |
+| `service` | `AuthService` e `UsuarioService` tratam contas. `ClienteValidacaoService` valida linhas. `UploadService` coordena o envio, `PythonEtlService` chama o FastAPI e `TelemetriaService` registra o retorno. `DashboardService` e `ClienteService` atendem consultas e manutenção de carteira. |
+| `repository` | Interfaces Spring Data, como `UsuarioRepository`, `ClienteRepository`, `UploadLoteRepository` e `EstatisticaLoteRepository`. |
+| `domain` | Modelo JPA, chamado de `model` no enunciado. Inclui `Usuario`, `Cliente`, `Consultor`, `Contrato`, `UploadLote` e `EstatisticaLote`. |
+| `dto` | Contratos com `record`, como `ClienteDTO`, `LoteRequest`, `UploadResponse` e `DashboardResponse`. |
+| `config` | `SecurityConfig` define autenticação e autorização. `CorsConfig` define as origens permitidas. |
+| `exception` | `GlobalExceptionHandler` converte exceções da aplicação em respostas HTTP. `ApiError` representa o formato padrão. A própria cadeia de segurança responde pelos `401` e `403` das rotas protegidas. |
 
-## Variáveis de ambiente
+Controllers e serviços recebem dependências por construtor. Por exemplo, `UploadService` recebe a validação, o cliente Python e a telemetria. Dessa forma, os testes podem simular o ETL.
 
-| Variável | Padrão | Para que serve |
-| -------- | ------ | -------------- |
-| `DB_URL` / `DB_USER` / `DB_PASSWORD` | PostgreSQL local | conexão com o PostgreSQL no Azure (`DB_USERNAME` também vale) |
-| `CORS_ORIGINS` | `http://localhost:5173,http://localhost:4173` | domínios liberados (Vercel em produção) |
-| `ETL_URL` | `http://localhost:8000/etl` | endereço do `POST /etl` do serviço Python |
-| `ETL_KEY` | vazio | chave enviada no cabeçalho `X-ETL-Key`; igual ao `ETL_API_KEY` do Python |
-| `PORT` | `8080` | porta HTTP |
-| `ADMIN_EMAIL` | vazio | e-mail da conta administrativa, criada ao iniciar a API; vazio = ninguém aprova contas novas (`AUTH_ADMIN_EMAIL` também vale) |
-| `ADMIN_PASSWORD` | vazio | senha administrativa de pelo menos 8 caracteres (`AUTH_ADMIN_PASSWORD` também vale) |
+## 4. Execução local
 
-## Endpoints
+Inicie PostgreSQL e Python pela [ordem do README geral](../README.md#4-execução-local). Em `backend-java`, com JDK 21:
 
-| Método | Rota | Resposta |
-| ------ | ---- | -------- |
-| `GET` | `/api/health` | 200 — verificação pública de disponibilidade HTTP |
-| `POST` | `/api/auth/cadastro` | 201 — pedido de conta, nasce `PENDENTE` / 409 se o e-mail já existe |
-| `POST` | `/api/auth/login` | 200 — token, e-mail, nome, perfil e validade / 401 / 403 se pendente ou bloqueada |
-| `GET` | `/api/auth/me` | 200 — e-mail da sessão / 401 |
-| `POST` | `/api/auth/logout` | 204 — revoga o token / 401 |
-| `POST` | `/api/clientes/validar` | 200 — lista padronizada / 400 com o campo e a linha (aula 10) |
-| `POST` | `/api/uploads/validadas` | 200 — lote gravado pelo Python / 400 / 503 se o Python falhar |
-| `GET` | `/api/clientes?segmento=` | 200 — lista da carteira |
-| `GET` | `/api/clientes/{id}` | 200 / 404 |
-| `POST` | `/api/clientes` | 201 + `Location` / 409 se código repetido |
-| `PUT` | `/api/clientes/{id}` | 200 — substitui os dados do cliente |
-| `PATCH` | `/api/clientes/{id}/nivel` | 200 — reclassifica A/B/C |
-| `DELETE` | `/api/clientes/{id}` | 204 |
-| `GET` | `/api/dashboard?loteId=` | 200 — `{ lote, geradoEm, estatisticas }`: o JSON que o Python gravou / 404 sem lote |
-| `GET` | `/api/dashboard/lotes` | 200 — os 20 últimos lotes enviados |
-| `GET` | `/api/indicadores` | 200 — números da carteira atual, calculados nas tabelas |
-| `GET` | `/api/insights` | 200 — insights com o texto de `gerarResumo()` |
-| `GET` | `/api/telemetria` | 200 — últimos 20 eventos de processamento |
-| `GET` | `/api/usuarios` | 200 — todas as contas, mais recentes primeiro (só `ADMIN`) |
-| `PATCH` | `/api/usuarios/{id}/status` | 200 — `ATIVO` aprova/desbloqueia, `BLOQUEADO` recusa/bloqueia (só `ADMIN`) |
-
-## Exceções tratadas
-
-Exceto saúde, cadastro e login, todas as rotas exigem `Authorization: Bearer <token>`.
-O login recebe `{ "email": "...", "password": "...", "remember": false }`.
-Sessões duram 8 horas ou 7 dias com `remember: true`, e desaparecem ao reiniciar
-a API. O navegador usa sessionStorage ou localStorage conforme essa opção.
-
-Contas: qualquer pessoa pede uma conta em `/api/auth/cadastro`, mas ela nasce
-`CONSULTOR` + `PENDENTE` e o login responde 403 até o administrador aprovar.
-O consultor aprovado acessa tudo, menos `/api/usuarios`. Bloquear uma conta
-derruba as sessões abertas dela; o admin pode desbloquear depois. A conta do
-admin não pode ser bloqueada. Não inclui SSO nem recuperação de senha. Use
-HTTPS na publicação.
-
-Veja [EXECUCAO_E_ARQUITETURA.md](EXECUCAO_E_ARQUITETURA.md) para os comandos em
-PowerShell, exemplos de CRUD e explicação passo a passo.
-
-Todas passam pelo `GlobalExceptionHandler` e chegam ao Front-end com mensagem
-legível, nunca como stack trace:
-
-| Exceção | HTTP | Quando acontece |
-| ------- | ---- | --------------- |
-| `ExcelInvalidoException` | 400 | arquivo fora do formato, vazio ou ilegível |
-| `ColunaObrigatoriaException` | 422 | falta coluna esperada (a lista vai em `detalhes`) |
-| `ClienteDuplicadoException` | 409 | código CTI já cadastrado |
-| `RecursoNaoEncontradoException` | 404 | id inexistente |
-| `AnaliseException` | 503 | o script Python falhou ou estourou o tempo |
-
-## Estrutura
-
-```
-src/main/java/br/senai/ctiinsights/
-├── config/       CorsConfig, SecurityConfig
-├── controller/   ClienteController, UploadController, DashboardController
-├── domain/       Cliente, Consultor, Servico, Contrato, Insight (+3 subtipos), Telemetria,
-│                 UploadLote, EstatisticaLote (gravados pelo Python)
-├── dto/          contratos de entrada e saída da API
-├── exception/    exceções próprias + @RestControllerAdvice
-├── repository/   Spring Data JPA
-└── service/      ClienteService, ClienteValidacaoService, UploadService, PythonEtlService,
-                  DashboardService, TelemetriaService
+```powershell
+$env:AUTH_ADMIN_EMAIL = 'admin@example.com'
+$env:AUTH_ADMIN_PASSWORD = 'Troque-Esta-Senha-Local'
+.\mvnw.cmd spring-boot:run
 ```
 
-## Conceitos de POO no modelo
+Em macOS/Linux, use `export` e `./mvnw spring-boot:run`. O perfil padrão usa `localhost:5432/ctiinsights`, usuário e senha `postgres`. Ao iniciar, o Flyway aplica as [migrações versionadas](src/main/resources/db/migration/) e o Hibernate verifica o esquema.
 
-| Conceito | Onde aparece |
-| -------- | ------------ |
-| Abstração | `Cliente.calcularFaixaFaturamento()` esconde os cortes de faixa |
-| Encapsulamento | atributos privados com getters/setters em todas as entidades |
-| Herança | `InsightSegmento`, `InsightFaturamento` e `InsightServico` estendem `Insight` |
-| Polimorfismo | `gerarResumo()` é reescrito em cada subtipo de `Insight` |
-| Relacionamentos | Consultor 1–N Cliente; Cliente 1–N Contrato; Contrato N–1 Servico; Cliente 1–N Insight |
+| Variável | Uso |
+| --- | --- |
+| `DB_URL` | URL JDBC. No Neon, use `jdbc:postgresql://HOST/ctiinsights?sslmode=require`, ajustando a base. |
+| `DB_USER`, `DB_PASSWORD` | Credenciais do PostgreSQL. `DB_USERNAME` é alias de `DB_USER`. |
+| `DB_MIGRATION_URL` | URL JDBC direta do Flyway quando a aplicação usa o endpoint com pool. Há opções `DB_MIGRATION_USERNAME` e `DB_MIGRATION_PASSWORD`. |
+| `AUTH_ADMIN_EMAIL`, `AUTH_ADMIN_PASSWORD` | Criam a conta administrativa ao iniciar. `ADMIN_EMAIL` e `ADMIN_PASSWORD` têm precedência se também definidos. |
+| `ETL_URL` ou `ETL_BASE_URL` | Rota completa do ETL (padrão `http://localhost:8000/etl`) ou somente a origem do FastAPI. |
+| `ETL_KEY` ou `ETL_API_KEY` | Mesmo valor de `ETL_API_KEY` no Python. |
+| `CORS_ORIGINS` | Origens separadas por vírgula. O padrão autoriza `localhost` nas portas `5173`, `5174` e `4173`. |
+| `PORT` | Porta HTTP. Padrão `8080`. |
+
+Use `.\mvnw.cmd spring-boot:run '-Dspring-boot.run.profiles=local'` para testar autenticação e CRUD com H2 em memória. Para o fluxo completo, use a mesma base PostgreSQL no Java e no Python.
+
+## 5. Endpoints e testes
+
+| Método e rota | Acesso | Efeito |
+| --- | --- | --- |
+| `GET /api/health` | Público | Retorna `{"status":"ok"}`. |
+| `POST /api/auth/login`, `POST /api/auth/cadastro` | Público | Abre sessão ou solicita conta. |
+| `GET /api/auth/me`, `POST /api/auth/logout` | Autenticado | Consulta ou encerra a sessão. |
+| `GET /api/usuarios`, `PATCH /api/usuarios/{id}/status` | Administrador | Lista contas e altera o status. |
+| `GET /api/clientes`, `POST /api/clientes` | Autenticado | Lista clientes ou cria registro. |
+| `GET`, `PUT`, `DELETE` em `/api/clientes/{id}` | Autenticado | Consulta, altera ou remove registro. |
+| `PATCH /api/clientes/{id}/nivel` | Autenticado | Reclassifica o cliente. |
+| `POST /api/clientes/validar` | Autenticado | Confere e padroniza as linhas. |
+| `POST /api/uploads/validadas` | Autenticado | Valida e processa o lote via FastAPI. |
+| `GET /api/dashboard?loteId={id}`, `GET /api/dashboard/lotes` | Autenticado | Consulta um lote ou lista os recentes. Sem ID, o dashboard consulta o último processado. |
+| `GET /api/indicadores`, `GET /api/insights`, `GET /api/telemetria` | Autenticado | Consulta indicadores, insights e histórico operacional. |
+
+Execute `.\mvnw.cmd test` (ou `./mvnw test`). Com o servidor ligado, `Invoke-RestMethod http://localhost:8080/api/health` deve retornar `ok`. Dashboard sem sessão recebe `401` e um consultor que tentar acessar `/api/usuarios` recebe `403`. Se a chamada ao Python falhar durante o envio, o Java responde `503`.
