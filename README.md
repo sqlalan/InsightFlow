@@ -2,7 +2,7 @@
 
 **Projeto Integrador II — SENAI "Roberto Mange"**
 Tecnologia em Análise e Desenvolvimento de Sistemas · Módulo F1 · 2º semestre
-Demanda 2026/01 1.32 02 — *Tratamento e Análise de Dados Comerciais para Geração
+Demanda 2026/02 1.32_23 — *Tratamento e Análise de Dados Comerciais para Geração
 de Insights Estratégicos*
 Empresa parceira: **Provedor CTI — Cti Comunicação de Dados e Tecnologia LTDA**
 
