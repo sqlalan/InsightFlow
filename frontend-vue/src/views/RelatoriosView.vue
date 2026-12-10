@@ -326,7 +326,9 @@ async function exportarPdf() {
                       {{ evento.status === 'OK' ? 'Concluído' : 'Falhou' }}
                     </span>
                   </td>
-                  <td class="py-2.5 pr-4">{{ evento.detalhe || '—' }}</td>
+                  <!-- wrap-anywhere: um detalhe muito longo e sem espaços quebra linha
+                       em vez de alargar a tabela (na tela e no PDF). -->
+                  <td class="py-2.5 pr-4 wrap-anywhere">{{ evento.detalhe || '—' }}</td>
                   <td class="py-2.5 pr-4 tabular-nums">{{ formatarDuracao(evento.duracaoMs) }}</td>
                   <td class="py-2.5 tabular-nums">{{ formatarData(evento.timestamp) }}</td>
                 </tr>
