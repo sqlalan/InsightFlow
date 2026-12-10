@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import PainelNav from '../components/layout/PainelNav.vue'
 import ListaInsights from '../components/dashboard/ListaInsights.vue'
@@ -118,28 +118,65 @@ function exportarCsv() {
   link.click()
   URL.revokeObjectURL(url)
 }
+
+/** Data e hora da exportação, impressa no topo do PDF. */
+const geradoEm = ref('')
+
+/**
+ * Exporta o relatório em PDF pela impressão do navegador.
+ *
+ * window.print() abre a janela de impressão, onde se escolhe "Salvar como PDF".
+ * As classes print: do Tailwind cuidam do resto: escondem o menu e os botões
+ * e trocam o tema escuro por texto escuro em fundo branco, legível no papel.
+ */
+async function exportarPdf() {
+  geradoEm.value = new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+  await nextTick() // espera a data aparecer na página antes de imprimir
+  window.print()
+}
 </script>
 
 <template>
-  <div class="min-h-dvh bg-ink-950 lg:pl-64">
-    <PainelNav />
+  <!-- print:* = como a página sai na impressão (Salvar como PDF): fundo branco,
+       texto escuro e cartões sem fundo em tudo (**:), sem o recuo do menu lateral. -->
+  <div
+    class="min-h-dvh bg-ink-950 lg:pl-64 print:min-h-0 print:bg-white print:pl-0 print:**:border-gray-300 print:**:bg-transparent print:**:text-gray-900"
+  >
+    <!-- contents: o div não muda nada na tela; na impressão, esconde o menu. -->
+    <div class="contents print:hidden">
+      <PainelNav />
+    </div>
 
-    <main class="mx-auto max-w-7xl px-5 py-10 lg:px-8">
+    <main class="mx-auto max-w-7xl px-5 py-10 lg:px-8 print:max-w-none print:p-0">
       <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 class="text-2xl font-semibold text-white sm:text-3xl">Relatórios</h1>
           <p class="mt-2 text-sm text-mist-400">
             Insights gerados, histórico de processamento e exportação da carteira.
           </p>
+          <!-- Só aparece no PDF. -->
+          <p class="hidden text-xs print:mt-1 print:block">
+            InsightFlow CTI · gerado em {{ geradoEm }} · insightflow-cti.vercel.app
+          </p>
         </div>
-        <button
-          type="button"
-          class="self-start rounded-lg border border-white/10 px-4 py-2 text-sm font-medium text-mist-200 transition hover:bg-white/5 hover:text-white sm:self-auto"
-          :disabled="carregando"
-          @click="carregar"
-        >
-          Atualizar
-        </button>
+        <div class="flex gap-2 self-start sm:self-auto print:hidden">
+          <button
+            type="button"
+            class="rounded-lg border border-white/10 px-4 py-2 text-sm font-medium text-mist-200 transition hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+            :disabled="carregando"
+            @click="exportarPdf"
+          >
+            Exportar relatório (PDF)
+          </button>
+          <button
+            type="button"
+            class="rounded-lg border border-white/10 px-4 py-2 text-sm font-medium text-mist-200 transition hover:bg-white/5 hover:text-white"
+            :disabled="carregando"
+            @click="carregar"
+          >
+            Atualizar
+          </button>
+        </div>
       </div>
 
       <div
@@ -242,7 +279,7 @@ function exportarCsv() {
             </div>
             <button
               type="button"
-              class="shrink-0 rounded-lg bg-white px-3 py-2 text-xs font-semibold text-ink-900 transition hover:bg-mist-100 disabled:cursor-not-allowed disabled:opacity-40"
+              class="shrink-0 rounded-lg bg-white px-3 py-2 text-xs font-semibold text-ink-900 transition hover:bg-mist-100 disabled:cursor-not-allowed disabled:opacity-40 print:hidden"
               :disabled="!clientes.length"
               @click="exportarCsv"
             >
@@ -258,8 +295,9 @@ function exportarCsv() {
             Nenhum processamento registrado ainda. Envie uma planilha para começar.
           </p>
 
-          <div v-else class="overflow-x-auto">
-            <table class="w-full min-w-xl text-left text-sm">
+          <!-- Na impressão a tabela não rola: ocupa a largura da folha. -->
+          <div v-else class="overflow-x-auto print:overflow-visible">
+            <table class="w-full min-w-xl text-left text-sm print:min-w-0 print:text-xs">
               <thead>
                 <tr class="border-b border-white/10 text-xs uppercase tracking-wide text-mist-500">
                   <th class="py-2 pr-4 font-medium">Evento</th>
@@ -300,7 +338,7 @@ function exportarCsv() {
         <ListaInsights :insights="insights" :carregando="carregando" />
       </div>
 
-      <p class="mt-8 text-center text-sm text-mist-500">
+      <p class="mt-8 text-center text-sm text-mist-500 print:hidden">
         Precisa atualizar a base?
         <RouterLink to="/upload" class="text-flow-300 underline">Envie uma nova planilha</RouterLink>.
       </p>
